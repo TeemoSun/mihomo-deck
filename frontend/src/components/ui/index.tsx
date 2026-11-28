@@ -1,15 +1,132 @@
-import type {ButtonHTMLAttributes,InputHTMLAttributes,SelectHTMLAttributes,ReactNode} from 'react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { createContext, use, useId, useLayoutEffect, useRef } from 'react'
+import type { ComponentPropsWithRef, ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import {X} from 'lucide-react'
-import {useToastStore} from '../../stores/useToastStore'
-const control='rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-zinc-700 dark:bg-zinc-900'
-export function Button({className='',...p}:ButtonHTMLAttributes<HTMLButtonElement>){return <button className={`cursor-pointer disabled:cursor-not-allowed inline-flex items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800 ${className}`} {...p}/>}
-export function Card({children,className=''}:{children:ReactNode;className?:string}){return <div className={`rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 ${className}`}>{children}</div>}
-export function Badge({children,className=''}:{children:ReactNode;className?:string}){return <span className={`inline-flex rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 ${className}`}>{children}</span>}
-export function Input(p:InputHTMLAttributes<HTMLInputElement>){return <input {...p} className={`${control} ${p.className||''}`}/>}
-export function Select(p:SelectHTMLAttributes<HTMLSelectElement>){return <select {...p} className={`${control} ${p.className||''}`}/>}
-export function Switch({checked,onChange,label}:{checked:boolean;onChange:(v:boolean)=>void;label:string}){return <label className="inline-flex cursor-pointer items-center gap-2 text-sm"><button type="button" role="switch" aria-label={label} aria-checked={checked} onClick={()=>onChange(!checked)} className={`h-5 w-9 rounded-full p-0.5 ${checked?'bg-indigo-600':'bg-zinc-300 dark:bg-zinc-700'}`}><span className={`block h-4 w-4 rounded-full bg-white transition-transform ${checked?'translate-x-4':''}`}/></button>{label}</label>}
+import { LoaderCircle, X } from 'lucide-react'
+import { cn } from '../../lib/cn'
+import { useToastStore } from '../../stores/useToastStore'
+
+const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900'
+const control = 'h-9 rounded-md border border-border bg-surface px-3 text-sm text-text placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 aria-invalid:border-danger disabled:opacity-50'
+
+const buttonVariants = {
+  primary: 'border-indigo-600 bg-indigo-600 text-white hover:border-indigo-700 hover:bg-indigo-700',
+  secondary: 'border-border bg-surface text-text hover:bg-surface-muted',
+  ghost: 'border-transparent text-text hover:bg-surface-muted',
+  danger: 'border-red-700 bg-red-700 text-white hover:border-red-800 hover:bg-red-800',
+}
+
+const buttonSizes = {
+  sm: 'h-8 px-2.5 text-xs',
+  md: 'h-9 px-3.5 text-sm',
+  icon: 'h-9 w-9 min-h-9 min-w-9 p-0',
+}
+
+interface ButtonProps extends ComponentPropsWithRef<'button'> {
+  variant?: keyof typeof buttonVariants
+  size?: keyof typeof buttonSizes
+  loading?: boolean
+}
+
+export function Button({
+  variant = 'secondary', size = 'md', loading = false, type = 'button',
+  disabled, className, children, ...props
+}: ButtonProps) {
+  return <button
+    {...props}
+    type={type}
+    disabled={disabled || loading}
+    aria-busy={loading || props['aria-busy']}
+    className={cn(
+      'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md border font-medium disabled:cursor-not-allowed disabled:opacity-50',
+      focusRing, buttonVariants[variant], buttonSizes[size], className,
+    )}
+  >
+    {loading && <LoaderCircle size={15} className="shrink-0 motion-safe:animate-spin" aria-hidden />}
+    {children}
+  </button>
+}
+
+export function Card({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('rounded-lg border border-border bg-surface', className)}>{children}</div>
+}
+
+export function Badge({ children, className }: { children: ReactNode; className?: string }) {
+  return <span className={cn('inline-flex rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-muted', className)}>{children}</span>
+}
+
+const FieldContext = createContext<{ id: string; describedBy: string; invalid: boolean } | null>(null)
+
+export function Field({ id, label, hint, error, children }: {
+  id: string
+  label: ReactNode
+  hint?: ReactNode
+  error?: ReactNode
+  children: ReactNode
+}) {
+  const hintId = hint ? `${id}-hint` : ''
+  const errorId = error ? `${id}-error` : ''
+
+  return <div className="space-y-1.5">
+    <label htmlFor={id} className="block text-sm font-medium text-text">{label}</label>
+    <FieldContext value={{ id, describedBy: [hintId, errorId].filter(Boolean).join(' '), invalid: Boolean(error) }}>
+      {children}
+    </FieldContext>
+    {hint && <p id={hintId} className="text-xs text-text-muted">{hint}</p>}
+    {error && <p id={errorId} className="text-xs text-danger">{error}</p>}
+  </div>
+}
+
+function useFieldAttributes({ id, 'aria-describedby': describedBy, 'aria-invalid': invalid }:
+  Pick<ComponentPropsWithRef<'input'>, 'id' | 'aria-describedby' | 'aria-invalid'>) {
+  const field = use(FieldContext)
+  return {
+    id: id ?? field?.id,
+    'aria-describedby': [field?.describedBy, describedBy].filter(Boolean).join(' ') || undefined,
+    'aria-invalid': invalid ?? (field?.invalid || undefined),
+  }
+}
+
+export function Input({ className, ...props }: ComponentPropsWithRef<'input'>) {
+  const field = useFieldAttributes(props)
+  return <input {...props} {...field} className={cn(control, className)} />
+}
+
+export function Select({ className, ...props }: ComponentPropsWithRef<'select'>) {
+  const field = useFieldAttributes(props)
+  return <select {...props} {...field} className={cn(control, className)} />
+}
+
+export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (value: boolean) => void; label: string }) {
+  return <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+    <input type="checkbox" role="switch" className="peer sr-only" checked={checked} onChange={event => onChange(event.target.checked)} />
+    <span aria-hidden className="h-5 w-9 shrink-0 rounded-full bg-zinc-500 p-0.5 peer-checked:bg-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 peer-focus-visible:ring-offset-2 dark:peer-focus-visible:ring-offset-zinc-900">
+      <span className={cn('block h-4 w-4 rounded-full bg-white motion-safe:transition-transform', checked && 'translate-x-4')} />
+    </span>
+    {label}
+  </label>
+}
+
+export function Meter({ value, max, label, unknown = false }: { value: number; max: number; label: string; unknown?: boolean }) {
+  if (unknown || !Number.isFinite(max) || max <= 0 || !Number.isFinite(value)) {
+    return <div className="space-y-1 text-xs tabular-nums">
+      <div className="flex justify-between gap-2 text-text-muted"><span>{label}</span><span>总量未知</span></div>
+      <div className="h-2 rounded-full bg-surface-muted" aria-hidden />
+    </div>
+  }
+
+  const current = Math.min(Math.max(value, 0), max)
+  const percentage = current / max * 100
+  return <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={current} aria-valuetext={`${Math.round(percentage)}%`} className="space-y-1 text-xs tabular-nums">
+    <div className="flex justify-between gap-2 text-text-muted"><span>{label}</span><span>{Math.round(percentage)}%</span></div>
+    <div className="h-2 overflow-hidden rounded-full bg-surface-muted">
+      <div
+        className={cn('h-full rounded-full motion-safe:transition-[width]', percentage >= 90 ? 'bg-danger' : percentage >= 75 ? 'bg-warning' : 'bg-accent')}
+        style={{ width: `${percentage}%` }}
+      />
+    </div>
+  </div>
+}
+
 interface DialogProps {
   open: boolean
   onClose: () => void
@@ -17,93 +134,183 @@ interface DialogProps {
   children: ReactNode
 }
 
-const dialogStack: { close: () => void; layer: number }[] = []
-
-function closeTopDialog(event: KeyboardEvent) {
-  const top = dialogStack.at(-1)
-  if (event.key !== 'Escape' || event.repeat || event.defaultPrevented || !top) return
-  event.preventDefault()
-  top.close()
+interface DialogFrameProps extends DialogProps {
+  placement: 'center' | 'bottom'
+  initialFocus?: RefObject<HTMLButtonElement | null>
 }
 
-function useDialogLayer(open: boolean, onClose: () => void) {
-  const close = useRef(onClose)
-  const [layer, setLayer] = useState(50)
+function DialogFrame({ open, onClose, title, children, placement, initialFocus }: DialogFrameProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const backdropPress = useRef(false)
+  const titleId = useId()
 
-  useLayoutEffect(() => { close.current = onClose }, [onClose])
   useLayoutEffect(() => {
-    if (!open) return
-    const entry = { close: () => close.current(), layer: (dialogStack.at(-1)?.layer ?? 49) + 1 }
-    if (!dialogStack.length) window.addEventListener('keydown', closeTopDialog)
-    dialogStack.push(entry)
-    setLayer(entry.layer)
+    const dialog = dialogRef.current
+    if (!open || !dialog) return
+
+    const trigger = document.activeElement
+    dialog.showModal()
+    initialFocus?.current?.focus()
     return () => {
-      dialogStack.splice(dialogStack.indexOf(entry), 1)
-      if (!dialogStack.length) window.removeEventListener('keydown', closeTopDialog)
+      dialog.close()
+      if (trigger instanceof HTMLElement && trigger.isConnected && document.activeElement === document.body) {
+        trigger.focus({ preventScroll: true })
+      }
     }
-  }, [open])
+  }, [open, initialFocus])
 
-  return layer
-}
-
-export function Modal({ open, onClose, title, children }: DialogProps) {
-  const zIndex = useDialogLayer(open, onClose)
   if (!open) return null
+
   return createPortal(
-    <div className="fixed inset-0 flex items-center justify-center bg-black/50 p-4" style={{ zIndex }} onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} onClick={event => event.stopPropagation()} className="max-h-[85vh] w-full max-w-lg overflow-auto rounded-xl border border-zinc-200 bg-white p-5 text-zinc-900 shadow-xl dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="font-semibold">{title}</h2>
-          <button type="button" className="cursor-pointer" onClick={onClose} aria-label="关闭"><X size={18}/></button>
-        </div>
-        {children}
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      onCancel={event => {
+        event.preventDefault()
+        onClose()
+      }}
+      onPointerDown={event => { backdropPress.current = event.target === event.currentTarget }}
+      onClick={event => {
+        if (backdropPress.current && event.target === event.currentTarget) onClose()
+        backdropPress.current = false
+      }}
+      className={cn(
+        'fixed max-h-[85dvh] overflow-hidden border border-border bg-surface text-text shadow-xl backdrop:bg-black/50',
+        placement === 'bottom'
+          ? 'inset-x-0 top-auto bottom-0 m-0 w-full max-w-none rounded-t-xl'
+          : 'inset-0 m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl',
+      )}
+    >
+      <div className="flex max-h-[85dvh] flex-col">
+        <header className="flex shrink-0 items-center justify-between gap-2 px-5 pt-3 pb-2">
+          <h2 id={titleId} className="min-w-0 break-words font-semibold">{title}</h2>
+          <Button variant="ghost" size="icon" className="shrink-0" onClick={onClose} aria-label="关闭"><X size={18} aria-hidden /></Button>
+        </header>
+        <div className={cn(
+          'min-h-0 overflow-auto overscroll-contain px-5',
+          placement === 'bottom' ? 'pb-[max(1.25rem,env(safe-area-inset-bottom))]' : 'pb-5',
+        )}>{children}</div>
       </div>
-    </div>,
+    </dialog>,
     document.body,
   )
 }
 
-export function ConfirmDialog({open,onClose,onConfirm,title,children,danger=false}:{open:boolean;onClose:()=>void;onConfirm:()=>void;title:string;children:ReactNode;danger?:boolean}){return <Modal open={open} onClose={onClose} title={title}><p className="text-sm text-zinc-500">{children}</p><div className="mt-5 flex justify-end gap-2"><Button onClick={onClose}>取消</Button><Button className={danger?'!border-red-600 !bg-red-600 !text-white':''} onClick={()=>{onConfirm();onClose()}}>确认</Button></div></Modal>}
+export function Modal(props: DialogProps) {
+  return <DialogFrame {...props} placement="center" />
+}
 
-export function Drawer({ open, onClose, title, children }: DialogProps) {
-  const zIndex = useDialogLayer(open, onClose)
-  if (!open) return null
-  return createPortal(
-    <div className="fixed inset-0 bg-black/50" style={{ zIndex }} onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} onClick={event => event.stopPropagation()} className="absolute inset-x-0 bottom-0 rounded-t-xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">
-        <div className="mb-4 flex justify-between font-semibold">
-          {title}
-          <button type="button" className="cursor-pointer" onClick={onClose} aria-label="关闭"><X size={18}/></button>
-        </div>
-        {children}
-      </div>
-    </div>,
-    document.body,
+export function Drawer(props: DialogProps) {
+  return <DialogFrame {...props} placement="bottom" />
+}
+
+interface ConfirmDialogProps extends DialogProps {
+  onConfirm: () => void | Promise<void>
+  danger?: boolean
+  confirmLabel?: string
+  cancelLabel?: string
+  busy?: boolean
+}
+
+export function ConfirmDialog({
+  onConfirm, onClose, children, danger = false,
+  confirmLabel = '确认', cancelLabel = '取消', busy = false, ...props
+}: ConfirmDialogProps) {
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  return <DialogFrame {...props} onClose={onClose} placement="center" initialFocus={danger ? cancelRef : undefined}>
+    <div className="text-sm text-text-muted">{children}</div>
+    <div className="mt-5 flex justify-end gap-2">
+      <Button ref={cancelRef} onClick={onClose}>{cancelLabel}</Button>
+      <Button variant={danger ? 'danger' : 'primary'} loading={busy} onClick={() => {
+        const result = onConfirm()
+        if (result) void result.then(onClose, () => {})
+        else onClose()
+      }}>{confirmLabel}</Button>
+    </div>
+  </DialogFrame>
+}
+
+interface SegmentedProps {
+  value: string
+  onChange: (value: string) => void
+  items: readonly { value: string; label: string }[]
+}
+
+const segmentGroup = 'flex flex-wrap gap-1 rounded-md bg-surface-muted p-1'
+
+function segmentClass(selected: boolean) {
+  return cn(
+    'min-h-7 cursor-pointer rounded px-2.5 py-1 text-xs hover:text-text disabled:cursor-not-allowed disabled:opacity-50',
+    focusRing,
+    selected ? 'bg-surface font-medium text-text shadow-sm dark:bg-zinc-700' : 'text-zinc-600 dark:text-zinc-300',
   )
 }
 
-export function Tabs({ value, onChange, items }: { value: string; onChange: (value: string) => void; items: { value: string; label: string }[] }) {
+// With idBase, the caller supplies a matching panel at `${idBase}-panel-${value}`.
+export function Tabs({ value, onChange, items, ariaLabel = '视图切换', idBase }: SegmentedProps & { ariaLabel?: string; idBase?: string }) {
   const selected = items.findIndex(item => item.value === value)
-  return <div role="tablist" className="flex flex-wrap gap-1 rounded-md bg-zinc-100 p-1 dark:bg-zinc-800">
+
+  return <div role="tablist" aria-label={ariaLabel} className={segmentGroup}>
     {items.map((item, index) => <button
       type="button"
       role="tab"
-      aria-selected={value === item.value}
+      id={idBase ? `${idBase}-tab-${item.value}` : undefined}
+      aria-selected={selected === index}
+      aria-controls={idBase ? `${idBase}-panel-${item.value}` : undefined}
       tabIndex={index === Math.max(0, selected) ? 0 : -1}
       key={item.value}
       onClick={() => onChange(item.value)}
       onKeyDown={event => {
-        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+        let next: number
+        switch (event.key) {
+          case 'Home': next = 0; break
+          case 'End': next = items.length - 1; break
+          case 'ArrowLeft': next = (index - 1 + items.length) % items.length; break
+          case 'ArrowRight': next = (index + 1) % items.length; break
+          default: return
+        }
         event.preventDefault()
-        const direction = event.key === 'ArrowLeft' ? -1 : 1
-        const next = (index + direction + items.length) % items.length
         event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
+        onChange(items[next].value)
       }}
-      className={`cursor-pointer rounded px-2.5 py-1 text-xs ${value === item.value ? 'bg-white font-medium shadow-sm dark:bg-zinc-700' : 'text-zinc-500'}`}
+      className={segmentClass(selected === index)}
     >{item.label}</button>)}
   </div>
 }
 
-export function ToastContainer(){const {items,remove}=useToastStore();return <div aria-live="polite" className="fixed right-4 top-4 z-[60] space-y-2">{items.map(t=><button key={t.id} onClick={()=>remove(t.id)} className={`cursor-pointer block rounded-md border bg-white px-4 py-3 text-sm shadow-lg dark:bg-zinc-900 ${t.kind==='error'?'border-red-400 text-red-600':t.kind==='success'?'border-emerald-400 text-emerald-600':'border-zinc-300'}`}>{t.message}</button>)}</div>}
-export function EmptyState({children}:{children:ReactNode}){return <div className="py-8 text-center text-sm text-zinc-400">{children}</div>}
-export function Skeleton({className=''}:{className?:string}){return <div className={`animate-pulse rounded bg-zinc-100 dark:bg-zinc-800 ${className}`}/>}
+export function SegmentedControl({ value, onChange, items, ariaLabel, disabled }: SegmentedProps & { ariaLabel: string; disabled?: boolean }) {
+  return <div role="group" aria-label={ariaLabel} className={segmentGroup}>
+    {items.map(item => <button
+      key={item.value}
+      type="button"
+      aria-pressed={value === item.value}
+      disabled={disabled}
+      className={segmentClass(value === item.value)}
+      onClick={() => onChange(item.value)}
+    >{item.label}</button>)}
+  </div>
+}
+
+export function ToastContainer() {
+  const items = useToastStore(state => state.items)
+  const remove = useToastStore(state => state.remove)
+
+  return <div aria-live="polite" aria-relevant="additions" className="pointer-events-none fixed top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] z-[60] max-w-[calc(100vw-2rem)] space-y-2 sm:max-w-sm">
+    {items.map(toast => <div key={toast.id} className={cn(
+      'pointer-events-auto flex items-center gap-2 rounded-md border border-border bg-surface py-1 pr-1 pl-4 text-sm shadow-lg',
+      toast.kind === 'error' && 'border-danger/40 text-danger',
+      toast.kind === 'success' && 'border-success/40 text-success',
+    )}>
+      <span className="min-w-0 flex-1 break-words">{toast.message}</span>
+      <Button variant="ghost" size="icon" className="shrink-0" onClick={() => remove(toast.id)} aria-label="关闭通知"><X size={16} aria-hidden /></Button>
+    </div>)}
+  </div>
+}
+
+export function EmptyState({ children }: { children: ReactNode }) {
+  return <div className="py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">{children}</div>
+}
+
+export function Skeleton({ className }: { className?: string }) {
+  return <div aria-hidden className={cn('rounded bg-surface-muted motion-safe:animate-pulse', className)} />
+}

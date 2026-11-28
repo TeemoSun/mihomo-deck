@@ -1,6 +1,50 @@
-import {useState} from 'react'
-import {Eye,EyeOff} from 'lucide-react'
-import {useAuthStore} from '../stores/useAuthStore'
-import {ApiError} from '../api/client'
-import {Button,Input} from '../components/ui'
-export default function LoginPage(){const [username,setUsername]=useState('');const [password,setPassword]=useState('');const [show,setShow]=useState(false);const [error,setError]=useState('');const [busy,setBusy]=useState(false);const login=useAuthStore(s=>s.login);return <main className="flex min-h-screen items-center justify-center bg-zinc-50 p-5 dark:bg-zinc-950 dark:text-zinc-100"><form onSubmit={e=>{e.preventDefault();setBusy(true);setError('');void login(username,password).catch(e=>setError(e instanceof ApiError&&e.status===429?'尝试次数过多，请稍后再试':e instanceof ApiError&&e.status===401?'用户名或密码错误':'登录失败，请检查网络连接')).finally(()=>setBusy(false))}} className="w-full max-w-sm rounded-xl border border-zinc-200 bg-white p-8 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"><div className="mb-8"><div className="mb-4 grid h-9 w-9 place-items-center rounded-lg bg-indigo-600 font-bold text-white">M</div><h1 className="text-xl font-semibold">登录 Mihomo Deck</h1><p className="mt-1 text-sm text-zinc-500">输入管理员账号以继续</p></div>{error&&<div role="alert" className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-600 dark:bg-red-950">{error}</div>}<label className="mb-4 block text-sm">用户名<Input required autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} className="mt-1 w-full"/></label><label className="mb-5 block text-sm">密码<div className="relative mt-1"><Input required autoComplete="current-password" type={show?'text':'password'} value={password} onChange={e=>setPassword(e.target.value)} className="w-full pr-10"/><button type="button" aria-label={show?'隐藏密码':'显示密码'} onClick={()=>setShow(!show)} className="absolute right-3 top-2.5 text-zinc-400">{show?<EyeOff size={17}/>:<Eye size={17}/>}</button></div></label><Button disabled={busy} className="w-full !border-indigo-600 !bg-indigo-600 !text-white">{busy?'登录中…':'登录'}</Button></form></main>}
+import { useState } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
+import { ApiError } from '../api/client'
+import { Button, Field, Input } from '../components/ui'
+import { useAuthStore } from '../stores/useAuthStore'
+
+export default function LoginPage() {
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const login = useAuthStore(state => state.login)
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    void login(username, password).catch(reason => {
+      setError(reason instanceof ApiError && reason.status === 429
+        ? '尝试次数过多，请稍后再试'
+        : reason instanceof ApiError && reason.status === 401
+          ? '用户名或密码错误'
+          : '登录失败，请检查网络连接')
+    }).finally(() => setBusy(false))
+  }
+
+  return <main className="flex min-h-screen items-center justify-center bg-canvas p-5 text-text">
+    <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-xl border border-border bg-surface p-8 shadow-sm">
+      <div className="mb-7">
+        <div aria-hidden className="mb-4 grid h-9 w-9 place-items-center rounded-lg bg-indigo-600 font-bold text-white">M</div>
+        <h1 className="text-xl font-semibold tracking-tight">登录 Mihomo Deck</h1>
+        <p className="mt-1 text-sm text-text-muted">输入管理员账号以继续</p>
+      </div>
+      {error && <div role="alert" className="rounded-md border border-danger/30 bg-danger/10 p-3 text-sm text-danger">{error}</div>}
+      <Field id="login-username" label="用户名">
+        <Input name="username" required autoComplete="username" spellCheck={false} autoCapitalize="none" value={username} onChange={event => setUsername(event.target.value)} className="w-full" />
+      </Field>
+      <Field id="login-password" label="密码">
+        <div className="relative">
+          <Input name="password" required autoComplete="current-password" type={showPassword ? 'text' : 'password'} value={password} onChange={event => setPassword(event.target.value)} className="w-full pr-10" />
+          <Button type="button" variant="ghost" size="icon" aria-label={showPassword ? '隐藏密码' : '显示密码'} onClick={() => setShowPassword(value => !value)} className="absolute right-0 top-0 text-text-muted">
+            {showPassword ? <EyeOff size={17} aria-hidden /> : <Eye size={17} aria-hidden />}
+          </Button>
+        </div>
+      </Field>
+      <Button type="submit" variant="primary" loading={busy} className="w-full">登录</Button>
+    </form>
+  </main>
+}

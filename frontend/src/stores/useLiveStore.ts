@@ -3,6 +3,8 @@ import { api, ApiError } from '../api/client'
 import { useAuthStore } from './useAuthStore'
 import type { ActiveConnection, CollectorStatus, LiveEvent, LogEntry, TrafficSample } from '../types/api'
 
+export type LiveLogEntry = LogEntry & { clientKey: string }
+
 interface State {
   connected: boolean
   status: CollectorStatus | null
@@ -11,7 +13,7 @@ interface State {
   samples: TrafficSample[]
   liveSync: { serverTs: number; syncedAtMs: number } | null
   connections: ActiveConnection[]
-  logs: LogEntry[]
+  logs: LiveLogEntry[]
   logsPaused: boolean
   connect: () => void
   disconnect: () => void
@@ -50,6 +52,12 @@ export const useLiveStore = create<State>((set, get) => {
   let attempts = 0
   let generation = 0
   let connecting = false
+  let logSequence = 0
+
+  const withClientKey = (log: LogEntry): LiveLogEntry => ({
+    ...log,
+    clientKey: log.id > 0 ? `id-${log.id}` : `${log.ts}-${logSequence++}`,
+  })
 
   const scheduleReconnect = () => {
     timer = setTimeout(() => {
@@ -115,7 +123,7 @@ export const useLiveStore = create<State>((set, get) => {
               connections: connections.connections ?? [],
               samples: recentSamples(liveHistory.length ? liveHistory : trafficHistory, serverTs),
               liveSync: { serverTs, syncedAtMs },
-              logs: state.logsPaused ? state.logs : (logs ?? []).slice(-500),
+              logs: state.logsPaused ? state.logs : (logs ?? []).slice(-500).map(withClientKey),
             }))
             break
           }
@@ -150,9 +158,14 @@ export const useLiveStore = create<State>((set, get) => {
           case 'status':
             set({ status: event.data })
             break
-          case 'log':
-            if (!get().logsPaused) set(state => ({ logs: [...state.logs, event.data].slice(-500) }))
+          case 'log': {
+            const { logs, logsPaused } = get()
+            if (logsPaused) break
+            const entry = withClientKey(event.data)
+            if (event.data.id > 0 && logs.some(log => log.clientKey === entry.clientKey)) break
+            set({ logs: [...logs.slice(-499), entry] })
             break
+          }
         }
       }
       ws.onclose = () => {
