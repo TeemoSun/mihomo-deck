@@ -12,9 +12,11 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          react: ['react', 'react-dom/client'],
-          charts: ['recharts'],
+        // Keep shared helpers out of the async chart chunk.
+        onlyExplicitManualChunks: true,
+        manualChunks(id) {
+          if (id.includes('/node_modules/recharts/')) return 'charts'
+          if (/\/node_modules\/react(?:-dom)?\//.test(id)) return 'react'
         },
       },
     },

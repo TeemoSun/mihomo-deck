@@ -1,27 +1,53 @@
-import { useEffect, useRef, useState } from 'react'
-import { useToastStore } from '../stores/useToastStore'
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+export interface HistoryDialogState<T> {
+  name: string
+  items: T[]
+  loading: boolean
+  error: string | null
+}
 
 export function useHistoryDialog<T>() {
-  const [history, setHistory] = useState<{ name: string; items: T[] } | null>(null)
+  const [history, setHistory] = useState<HistoryDialogState<T> | null>(null)
   const request = useRef<AbortController | null>(null)
+  const current = useRef<{ name: string; load: (signal: AbortSignal) => Promise<T[]>; errorMessage: string } | null>(null)
 
-  useEffect(() => () => request.current?.abort(), [])
-
-  const openHistory = (name: string, load: (signal: AbortSignal) => Promise<T[]>, errorMessage: string) => {
+  const run = useCallback(() => {
+    const pending = current.current
+    if (!pending) return
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
-    void load(controller.signal).then(items => {
-      if (!controller.signal.aborted) setHistory({ name, items: items ?? [] })
+    setHistory({ name: pending.name, items: [], loading: true, error: null })
+    void pending.load(controller.signal).then(items => {
+      if (request.current === controller && !controller.signal.aborted) {
+        setHistory({ name: pending.name, items: items ?? [], loading: false, error: null })
+      }
     }).catch(() => {
-      if (!controller.signal.aborted) useToastStore.getState().error(errorMessage)
+      if (request.current === controller && !controller.signal.aborted) {
+        setHistory({ name: pending.name, items: [], loading: false, error: pending.errorMessage })
+      }
     })
-  }
+  }, [])
 
-  const closeHistory = () => {
+  const openHistory = useCallback((name: string, load: (signal: AbortSignal) => Promise<T[]>, errorMessage: string) => {
+    current.current = { name, load, errorMessage }
+    run()
+  }, [run])
+
+  const retry = useCallback(() => run(), [run])
+  const closeHistory = useCallback(() => {
     request.current?.abort()
+    request.current = null
+    current.current = null
     setHistory(null)
-  }
+  }, [])
 
-  return { history, openHistory, closeHistory }
+  useEffect(() => () => {
+    request.current?.abort()
+    request.current = null
+    current.current = null
+  }, [])
+
+  return { history, openHistory, retry, closeHistory }
 }

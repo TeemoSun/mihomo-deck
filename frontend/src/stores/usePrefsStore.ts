@@ -5,6 +5,7 @@ import type { Preferences } from '../types/api'
 interface State {
   prefs: Preferences | null
   loading: boolean
+  dark: boolean
   loadPrefs: () => Promise<void>
   savePrefs: (prefs: Partial<Preferences>) => Promise<void>
   applyTheme: (theme: Preferences['theme']) => void
@@ -13,8 +14,14 @@ interface State {
 export const usePrefsStore = create<State>((set, get) => {
   let requestSequence = 0
   let systemTheme: MediaQueryList | undefined
-  const applySystemTheme = (event: MediaQueryListEvent) =>
-    document.documentElement.classList.toggle('dark', event.matches)
+  const syncTheme = (dark: boolean) => {
+    const root = document.documentElement
+    root.classList.toggle('dark', dark)
+    root.style.colorScheme = dark ? 'dark' : 'light'
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#09090b' : '#f8fafc')
+    set({ dark })
+  }
+  const applySystemTheme = (event: MediaQueryListEvent) => syncTheme(event.matches)
 
   const updatePrefs = (prefs: Preferences, sequence: number) => {
     if (sequence !== requestSequence) return
@@ -28,6 +35,7 @@ export const usePrefsStore = create<State>((set, get) => {
   return {
     prefs: null,
     loading: false,
+    dark: document.documentElement.classList.contains('dark'),
     applyTheme: theme => {
       try {
         window.localStorage.setItem('mihomo-deck-theme', theme)
@@ -42,7 +50,7 @@ export const usePrefsStore = create<State>((set, get) => {
         systemTheme?.removeEventListener('change', applySystemTheme)
         systemTheme = undefined
       }
-      document.documentElement.classList.toggle('dark', theme === 'dark' || (systemTheme?.matches ?? false))
+      syncTheme(theme === 'dark' || (systemTheme?.matches ?? false))
     },
     loadPrefs: async () => {
       const sequence = ++requestSequence
@@ -60,3 +68,10 @@ export const usePrefsStore = create<State>((set, get) => {
     },
   }
 })
+
+let initialTheme: Preferences['theme'] = 'system'
+try {
+  const stored = window.localStorage.getItem('mihomo-deck-theme')
+  if (stored === 'dark' || stored === 'light') initialTheme = stored
+} catch { /* Use the system preference when storage is unavailable. */ }
+usePrefsStore.getState().applyTheme(initialTheme)
