@@ -97,6 +97,7 @@ Deck 在 `/api/mihomo` 下公开以下 REST 路由，均要求 Deck 登录。表
 | --- | --- |
 | `GET` | `/version` |
 | `GET`, `PATCH` | `/configs` |
+| `GET` | `/configs/meta` |
 | `PUT` | `/configs/reload` |
 | `POST` | `/configs/geo` |
 | `POST` | `/restart` |
@@ -156,12 +157,13 @@ Deck 收到测速和代理提供者健康检查的 `POST` 后，向 Mihomo 发�
 
 ## 8. Docker 与 Compose
 
-示例 Compose 通过 `./data` 挂载 Mihomo 配置，并通过 `./deck-data` 挂载 Deck 的 SQLite 数据。Mihomo 的 `9090` 默认仅供同网络容器访问，发布该端口会提供一条绕过 Deck 鉴权的直连路径。启动步骤和完整变量表见 [README](../README.md#-快速部署docker-compose)。
+示例 Compose 通过 `./data` 挂载 Mihomo 配置（可同时挂载给 Deck `/mihomo-config` 配合 `MIHOMO_CONFIG_PATH=/mihomo-config/config.yaml` 实现配置改写持久化），并通过 `./deck-data` 挂载 Deck 的 SQLite 数据。Mihomo 的 `9090` 默认仅供同网络容器访问，发布该端口会提供一条绕过 Deck 鉴权的直连路径。启动步骤和完整变量表见 [README](../README.md#-快速部署docker-compose)。
 
 | 变量 | 部署行为 |
 | --- | --- |
 | `MIHOMO_URL` | 示例 Compose 默认为 `http://mihomo:9090`，可在 `.env` 中设为网络外可达的控制器地址。独立运行 Go 服务时默认为 `http://127.0.0.1:9090` |
 | `MIHOMO_SECRET` | 默认为空，控制器配置了 `secret` 时填入相同值 |
+| `MIHOMO_CONFIG_PATH` | 可选，Mihomo `config.yaml` 在 Deck 容器内的路径。设置且文件可写时，内核参数更改会保留注释写入磁盘并在改动需重载项时提示一键重载或重启；留空则以纯 API 模式运行 |
 | `AUTH_USERNAME` | 管理员用户名，由 `.env` 配置，默认 `admin`，每次启动校验非空白 |
 | `AUTH_PASSWORD` | 管理员密码，由 `.env` 配置，Compose 要求非空，Go 每次启动校验长度和弱占位值 |
 | `JWT_SECRET` | Compose 要求非空，Go 每次启动校验至少 16 字节且避开弱占位值 |

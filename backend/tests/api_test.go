@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -588,4 +589,118 @@ func loginCSRF(t *testing.T, login *httptest.ResponseRecorder) string {
 		t.Fatalf("login: %d %s", login.Code, login.Body.String())
 	}
 	return payload.CSRF
+}
+
+func TestManagedConfigMetaPatchAndRollback(t *testing.T) {
+	var failPatch bool
+	var lastPatchBody string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/configs":
+			_, _ = w.Write([]byte(`{"mode":"rule","ipv6":false,"unified-delay":false,"tun":{"enable":true,"stack":"system"}}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/configs":
+			raw, _ := io.ReadAll(r.Body)
+			lastPatchBody = string(raw)
+			if failPatch {
+				http.Error(w, `{"message":"invalid runtime config"}`, http.StatusBadRequest)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusOK)
+		}
+	}))
+	defer up.Close()
+
+	newDeck := func(configPath string) (http.Handler, http.Cookie, string) {
+		db, err := database.Open(":memory:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = db.Close() })
+		if err = database.Migrate(db); err != nil {
+			t.Fatal(err)
+		}
+		if err = database.SyncAdmin(db, "admin", "good-password"); err != nil {
+			t.Fatal(err)
+		}
+		client := mihomo.NewClient(up.URL, "")
+		cfg := config.Config{JWTSecret: "a-strong-test-secret", MihomoConfigPath: configPath}
+		h := api.NewRouter(db, cfg, client, collector.New(db, client, database.DefaultPreferences(30, 30, "info")))
+		login := httptest.NewRecorder()
+		h.ServeHTTP(login, jsonRequest("POST", "/api/auth/login", strings.NewReader(`{"username":"admin","password":"good-password"}`)))
+		csrf := loginCSRF(t, login)
+		var access http.Cookie
+		for _, c := range login.Result().Cookies() {
+			if c.Name == "deck_access" {
+				access = *c
+			}
+		}
+		return h, access, csrf
+	}
+
+	doReq := func(h http.Handler, access http.Cookie, method, path, body, csrf string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.AddCookie(&access)
+		if csrf != "" {
+			req.Header.Set("X-CSRF-Token", csrf)
+			req.Header.Set("Content-Type", "application/json")
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// Unmanaged mode: meta reports unmanaged, reload-only key is rejected cleanly.
+	hUnmanaged, accessU, csrfU := newDeck("")
+	if meta := doReq(hUnmanaged, accessU, "GET", "/api/mihomo/configs/meta", "", ""); meta.Code != 200 || strings.Contains(meta.Body.String(), `"managed":true`) {
+		t.Fatalf("unmanaged meta: %d %s", meta.Code, meta.Body.String())
+	}
+	if rec := doReq(hUnmanaged, accessU, "PATCH", "/api/mihomo/configs", `{"unified-delay":true}`, csrfU); rec.Code != 400 || !strings.Contains(rec.Body.String(), "reloadRequiredKeys") {
+		t.Fatalf("expected 400 on reload-only unmanaged patch, got %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doReq(hUnmanaged, accessU, "PATCH", "/api/mihomo/configs", `{"ipv6":true}`, csrfU); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"persisted":false`) {
+		t.Fatalf("unmanaged hot patch failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Managed mode: writes YAML keeping comments, fills tun.enable on upstream PATCH, omits reload-only keys upstream.
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.yaml")
+	origYAML := "# keep comment\nmode: rule\nipv6: false\nunified-delay: false\ntun:\n  enable: true\n  stack: system\n"
+	if err := os.WriteFile(cfgPath, []byte(origYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hManaged, accessM, csrfM := newDeck(cfgPath)
+	if meta := doReq(hManaged, accessM, "GET", "/api/mihomo/configs/meta", "", ""); meta.Code != 200 || !strings.Contains(meta.Body.String(), `"writable":true`) {
+		t.Fatalf("managed meta: %d %s", meta.Code, meta.Body.String())
+	}
+	rec := doReq(hManaged, accessM, "PATCH", "/api/mihomo/configs", `{"ipv6":true,"unified-delay":true,"tun":{"stack":"gvisor"}}`, csrfM)
+	if rec.Code != 200 {
+		t.Fatalf("managed patch failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"persisted":true`) || !strings.Contains(rec.Body.String(), `"unified-delay"`) {
+		t.Fatalf("unexpected managed patch response: %s", rec.Body.String())
+	}
+	if strings.Contains(lastPatchBody, "unified-delay") || !strings.Contains(lastPatchBody, `"enable":true`) || !strings.Contains(lastPatchBody, `"stack":"gvisor"`) {
+		t.Fatalf("unexpected upstream PATCH payload: %s", lastPatchBody)
+	}
+	written, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(written), "# keep comment") || !strings.Contains(string(written), "unified-delay: true") || !strings.Contains(string(written), "ipv6: true") || !strings.Contains(string(written), "stack: gvisor") {
+		t.Fatalf("unexpected YAML file contents:\n%s", string(written))
+	}
+
+	// Rollback disk file if upstream Mihomo rejects hot patch.
+	failPatch = true
+	beforeFail := string(written)
+	failRec := doReq(hManaged, accessM, "PATCH", "/api/mihomo/configs", `{"ipv6":false}`, csrfM)
+	if failRec.Code != 400 {
+		t.Fatalf("expected 400 from upstream, got %d %s", failRec.Code, failRec.Body.String())
+	}
+	afterFail, _ := os.ReadFile(cfgPath)
+	if string(afterFail) != beforeFail {
+		t.Fatalf("config file not rolled back on upstream failure:\n%s", string(afterFail))
+	}
 }

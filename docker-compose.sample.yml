@@ -18,6 +18,8 @@ services:
       - "${DECK_PORT:-18080}:8080"
     volumes:
       - ./deck-data:/data
+      # Mount Mihomo config directory so Deck can persist settings into config.yaml (requires UID 1000 write access).
+      - ./data:/mihomo-config
     depends_on:
       - mihomo
     healthcheck:
@@ -32,6 +34,8 @@ services:
       STATIC_DIR: /app/static
       MIHOMO_URL: ${MIHOMO_URL:-http://mihomo:9090}
       MIHOMO_SECRET: ${MIHOMO_SECRET:-}
+      # Optional: leave blank for pure-API mode when controlling a remote Mihomo instance.
+      MIHOMO_CONFIG_PATH: ${MIHOMO_CONFIG_PATH:-/mihomo-config/config.yaml}
       AUTH_USERNAME: ${AUTH_USERNAME:-admin}
       # Set the administrator password in .env for every startup.
       AUTH_PASSWORD: ${AUTH_PASSWORD:?请先在 .env 中设置 AUTH_PASSWORD}

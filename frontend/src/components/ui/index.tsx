@@ -96,9 +96,14 @@ export function Select({ className, ...props }: ComponentPropsWithRef<'select'>)
   return <select {...props} {...field} className={cn(control, className)} />
 }
 
-export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (value: boolean) => void; label: string }) {
-  return <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm">
-    <input type="checkbox" role="switch" className="peer sr-only" checked={checked} onChange={event => onChange(event.target.checked)} />
+export function Switch({ checked, onChange, label, disabled = false }: {
+  checked: boolean
+  onChange: (value: boolean) => void
+  label: ReactNode
+  disabled?: boolean
+}) {
+  return <label className={cn('inline-flex min-h-9 items-center gap-2 text-sm', disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer')}>
+    <input type="checkbox" role="switch" className="peer sr-only" checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)} />
     <span aria-hidden className="h-5 w-9 shrink-0 rounded-full bg-zinc-500 p-0.5 peer-checked:bg-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 peer-focus-visible:ring-offset-2 dark:peer-focus-visible:ring-offset-zinc-900">
       <span className={cn('block h-4 w-4 rounded-full bg-white motion-safe:transition-transform', checked && 'translate-x-4')} />
     </span>

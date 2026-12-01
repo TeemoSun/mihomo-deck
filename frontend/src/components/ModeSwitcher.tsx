@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 import { useToastStore } from '../stores/useToastStore'
 import { ConfirmDialog, SegmentedControl } from './ui'
 
@@ -22,8 +22,8 @@ export default function ModeSwitcher({ mode, onChange }: { mode: string; onChang
       onChange(next)
       window.dispatchEvent(new Event('deck-mode'))
       toast.success('模式已切换')
-    } catch {
-      toast.error('切换模式失败')
+    } catch (reason) {
+      toast.error(reason instanceof ApiError && reason.message ? reason.message : '切换模式失败')
     } finally {
       setBusy(false)
     }

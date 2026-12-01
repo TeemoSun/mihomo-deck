@@ -20,6 +20,8 @@ export interface ProxyProvider { name:string; type:string; vehicleType?:string; 
 export interface RuleProvider { name:string; type:string; behavior:string; ruleCount:number; updatedAt:string; vehicleType:string }
 export interface RuleItem { type:string; payload:string; proxy:string; size?:number; extra?: { disabled?: boolean; hitCount?: number; hitAt?: string; missCount?: number; missAt?: string } }
 export interface MihomoConfig { mode:string; [key:string]:unknown }
+export interface MihomoConfigMeta { managed:boolean; path?:string; writable:boolean; error?:string; hotPatchKeys:string[]; reloadRequiredKeys:string[] }
+export interface PatchConfigResult { persisted:boolean; hotPatchedKeys:string[]; reloadRequiredKeys:string[] }
 export interface DNSQueryResponse { Status:number; Answer?:{name:string; type:number; TTL:number; data:string}[] }
 export interface OverviewResponse { status:CollectorStatus; traffic:{up:number;down:number}; memory:{inuse:number;oslimit:number}; trafficSummary:TrafficSummary; trafficSeries:TrafficPoint[]; topStats:TopStatsResult; configs:MihomoConfig|null; providers:{providers:Record<string,ProxyProvider>}|null }
 export interface LiveSnapshot { status:CollectorStatus; traffic:{up:number;down:number}; memory:{inuse:number;oslimit:number}; connections:ConnectionsSnapshot; trafficHistory:TrafficSample[]; liveTrafficHistory?:TrafficSample[]; logs:LogEntry[] }

@@ -1,7 +1,7 @@
 import type {
-  AuthUser, ConnectionsSnapshot, DBStats, DelayRecord, DNSQueryResponse, MihomoConfig, OverviewResponse,
-  PagedConnections, PagedLogs, Preferences, ProviderSnapshot, ProxyItem, ProxyProvider, RuleItem,
-  RuleProvider, TrafficPoint,
+  AuthUser, ConnectionsSnapshot, DBStats, DelayRecord, DNSQueryResponse, MihomoConfig, MihomoConfigMeta,
+  OverviewResponse, PagedConnections, PagedLogs, PatchConfigResult, Preferences, ProviderSnapshot, ProxyItem,
+  ProxyProvider, RuleItem, RuleProvider, TrafficPoint,
 } from '../types/api'
 import { useAuthStore } from '../stores/useAuthStore'
 
@@ -131,8 +131,9 @@ export const api = {
 
   version: () => request<{ version: string }>('/api/mihomo/version'),
   configs: (signal?: AbortSignal) => request<MihomoConfig>('/api/mihomo/configs', { signal }),
+  configsMeta: (signal?: AbortSignal) => request<MihomoConfigMeta>('/api/mihomo/configs/meta', { signal }),
   patchConfig: (config: Partial<MihomoConfig>) =>
-    request<void>('/api/mihomo/configs', { method: 'PATCH', body: body(config) }),
+    request<PatchConfigResult>('/api/mihomo/configs', { method: 'PATCH', body: body(config) }),
   reloadConfig: (force = false) => request<void>(`/api/mihomo/configs/reload?force=${force}`, { method: 'PUT' }),
   updateGeo: () => request<void>('/api/mihomo/configs/geo', { method: 'POST' }),
   restart: () => request<void>('/api/mihomo/restart', { method: 'POST' }),

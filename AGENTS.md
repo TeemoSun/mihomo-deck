@@ -7,7 +7,7 @@ See `docs/DESIGN.md` for full architecture, schema, and security specifications.
 
 - `backend/` — Go 1.23+ (`CGO_ENABLED=0`), Chi v5, `modernc.org/sqlite`, `gorilla/websocket`, `golang-jwt/jwt/v5`, `golang.org/x/crypto`.
   - `cmd/server/main.go` — entrypoint, `-healthcheck` CLI probe, collector + HTTP server lifecycle.
-  - `internal/config/` — env config loader (`MIHOMO_URL`, `MIHOMO_SECRET`, `AUTH_USERNAME`, `AUTH_PASSWORD`, `JWT_SECRET`, `DB_PATH`, `STATIC_DIR`, etc.) and secret validation.
+  - `internal/config/` — env config loader (`MIHOMO_URL`, `MIHOMO_SECRET`, `MIHOMO_CONFIG_PATH`, `AUTH_USERNAME`, `AUTH_PASSWORD`, `JWT_SECRET`, `DB_PATH`, `STATIC_DIR`, etc.) and secret validation.
   - `internal/database/` — pure-Go SQLite (`WAL`, `busy_timeout=5000`, `MaxOpenConns(1)`), idempotent migrations, repositories.
   - `internal/mihomo/` — typed REST + WebSocket client for Mihomo external-controller API.
   - `internal/collector/` — persistent background WS collectors (traffic, memory, connections diff, logs), reset-safe cumulative rollups, periodic snapshots, retention pruner.
