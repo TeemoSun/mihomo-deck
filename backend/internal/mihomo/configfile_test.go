@@ -124,4 +124,11 @@ func TestInspectConfigFileStates(t *testing.T) {
 	if !writable.Managed || !writable.Writable || writable.Error != "" {
 		t.Fatalf("expected writable status: %+v", writable)
 	}
+
+	if got := writableFilePerm(0); got != 0o644 {
+		t.Fatalf("expected zero mode fallback 0644, got %o", got)
+	}
+	if got := writableFilePerm(0o640); got != 0o640 {
+		t.Fatalf("expected preserved mode 0640, got %o", got)
+	}
 }

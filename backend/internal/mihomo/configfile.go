@@ -352,10 +352,11 @@ func ApplyConfigFilePatch(path string, patch map[string]any) ([]byte, error) {
 		return nil, fmt.Errorf("生成后的 YAML 校验失败: %w", err)
 	}
 
+	perm := writableFilePerm(info.Mode().Perm())
 	// Best-effort backup in directory-mounted setups; single-file mounts may have read-only parent dirs.
-	_ = writeBackup(resolved+".bak", orig, info.Mode().Perm())
+	_ = writeBackup(resolved+".bak", orig, perm)
 
-	if err := writeFileSafe(resolved, out.Bytes(), info.Mode().Perm()); err != nil {
+	if err := writeFileSafe(resolved, out.Bytes(), perm); err != nil {
 		return nil, err
 	}
 	return orig, nil
@@ -371,7 +372,15 @@ func RestoreConfigFile(path string, orig []byte) error {
 	if errMsg != "" {
 		return errors.New(errMsg)
 	}
-	return writeFileSafe(resolved, orig, info.Mode().Perm())
+	return writeFileSafe(resolved, orig, writableFilePerm(info.Mode().Perm()))
+}
+
+func writableFilePerm(perm os.FileMode) os.FileMode {
+	// NAS / SMB / ACL filesystems (e.g. fnOS) can report POSIX mode 0000; avoid chmod 000 locking out writes.
+	if perm&0o600 != 0o600 {
+		return 0o644
+	}
+	return perm
 }
 
 func setTunMapping(root *yaml.Node, tunPatch map[string]any) error {
