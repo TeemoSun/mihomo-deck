@@ -1,17 +1,19 @@
 import { createContext, use, useId, useLayoutEffect, useRef } from 'react'
 import type { ComponentPropsWithRef, ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { LoaderCircle, X } from 'lucide-react'
+import { LoaderCircle, Search, X } from 'lucide-react'
 import { cn } from '../../lib/cn'
 import { useToastStore } from '../../stores/useToastStore'
 
-const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900'
-const control = 'h-9 rounded-md border border-border bg-surface px-3 text-sm text-text placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 aria-invalid:border-danger disabled:opacity-50'
+const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+const control = 'h-9 min-w-0 rounded-lg border border-border bg-inset px-3 text-sm text-text placeholder:text-text-muted hover:border-accent/50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-invalid:border-danger disabled:opacity-50'
 
 const buttonVariants = {
-  primary: 'border-indigo-600 bg-indigo-600 text-white hover:border-indigo-700 hover:bg-indigo-700',
+  primary: 'border-indigo-600 bg-indigo-600 text-white hover:border-indigo-700 hover:bg-indigo-700 dark:border-indigo-400 dark:bg-indigo-400 dark:text-slate-950 dark:hover:border-indigo-300 dark:hover:bg-indigo-300',
   secondary: 'border-border bg-surface text-text hover:bg-surface-muted',
   ghost: 'border-transparent text-text hover:bg-surface-muted',
+  'danger-quiet': 'border-transparent text-danger hover:bg-danger/10',
+  'danger-outline': 'border-danger/35 text-danger hover:border-danger/65 hover:bg-danger/10',
   danger: 'border-red-700 bg-red-700 text-white hover:border-red-800 hover:bg-red-800',
 }
 
@@ -37,7 +39,7 @@ export function Button({
     disabled={disabled || loading}
     aria-busy={loading || props['aria-busy']}
     className={cn(
-      'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md border font-medium disabled:cursor-not-allowed disabled:opacity-50',
+      'inline-flex cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-lg border font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50',
       focusRing, buttonVariants[variant], buttonSizes[size], className,
     )}
   >
@@ -47,11 +49,21 @@ export function Button({
 }
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('rounded-lg border border-border bg-surface', className)}>{children}</div>
+  return <div className={cn('rounded-xl border border-border-soft bg-surface', className)}>{children}</div>
 }
 
 export function Badge({ children, className }: { children: ReactNode; className?: string }) {
-  return <span className={cn('inline-flex rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-muted', className)}>{children}</span>
+  return <span className={cn('inline-flex items-center gap-1 rounded-md bg-surface-muted px-1.5 py-0.5 text-xs leading-4 text-text-muted', className)}>{children}</span>
+}
+
+export function PageHeader({ title, description, children }: { title: string; description: string; children?: ReactNode }) {
+  return <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
+    <div className="min-w-0">
+      <h1 className="text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-[1.75rem]">{title}</h1>
+      <p className="mt-1.5 text-sm leading-relaxed text-text-muted">{description}</p>
+    </div>
+    {children}
+  </header>
 }
 
 const FieldContext = createContext<{ id: string; describedBy: string; invalid: boolean } | null>(null)
@@ -91,9 +103,16 @@ export function Input({ className, ...props }: ComponentPropsWithRef<'input'>) {
   return <input {...props} {...field} className={cn(control, className)} />
 }
 
+export function SearchInput({ className, ...props }: ComponentPropsWithRef<'input'>) {
+  return <div className={cn('relative min-w-0', className)}>
+    <Search size={15} aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-muted" />
+    <Input type="search" autoComplete="off" spellCheck={false} {...props} className="w-full pl-9" />
+  </div>
+}
+
 export function Select({ className, ...props }: ComponentPropsWithRef<'select'>) {
   const field = useFieldAttributes(props)
-  return <select {...props} {...field} className={cn(control, className)} />
+  return <select {...props} {...field} className={cn(control, 'pr-7', className)} />
 }
 
 export function Switch({ checked, onChange, label, disabled = false }: {
@@ -104,7 +123,7 @@ export function Switch({ checked, onChange, label, disabled = false }: {
 }) {
   return <label className={cn('inline-flex min-h-9 items-center gap-2 text-sm', disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer')}>
     <input type="checkbox" role="switch" className="peer sr-only" checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)} />
-    <span aria-hidden className="h-5 w-9 shrink-0 rounded-full bg-zinc-500 p-0.5 peer-checked:bg-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 peer-focus-visible:ring-offset-2 dark:peer-focus-visible:ring-offset-zinc-900">
+    <span aria-hidden className="h-5 w-9 shrink-0 rounded-full bg-slate-500 p-0.5 peer-checked:bg-indigo-600 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
       <span className={cn('block h-4 w-4 rounded-full bg-white motion-safe:transition-transform', checked && 'translate-x-4')} />
     </span>
     {label}
@@ -241,13 +260,13 @@ interface SegmentedProps {
   items: readonly { value: string; label: string }[]
 }
 
-const segmentGroup = 'flex flex-wrap gap-1 rounded-md bg-surface-muted p-1'
+const segmentGroup = 'inline-flex max-w-full flex-wrap gap-0.5 rounded-lg bg-inset p-0.5 ring-1 ring-border-soft ring-inset'
 
 function segmentClass(selected: boolean) {
   return cn(
-    'min-h-7 cursor-pointer rounded px-2.5 py-1 text-xs hover:text-text disabled:cursor-not-allowed disabled:opacity-50',
+    'min-h-8 cursor-pointer touch-manipulation rounded-md px-2.5 py-1 text-xs whitespace-nowrap hover:bg-surface-muted hover:text-text disabled:cursor-not-allowed disabled:opacity-50',
     focusRing,
-    selected ? 'bg-surface font-medium text-text shadow-sm dark:bg-zinc-700' : 'text-zinc-600 dark:text-zinc-300',
+    selected ? 'bg-accent-soft font-semibold text-accent hover:bg-accent-soft hover:text-accent' : 'text-text-muted',
   )
 }
 
@@ -313,7 +332,7 @@ export function ToastContainer() {
 }
 
 export function EmptyState({ children }: { children: ReactNode }) {
-  return <div className="py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">{children}</div>
+  return <div className="py-8 text-center text-sm text-text-muted">{children}</div>
 }
 
 export function Skeleton({ className }: { className?: string }) {

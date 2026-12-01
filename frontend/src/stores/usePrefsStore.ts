@@ -18,7 +18,7 @@ export const usePrefsStore = create<State>((set, get) => {
     const root = document.documentElement
     root.classList.toggle('dark', dark)
     root.style.colorScheme = dark ? 'dark' : 'light'
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#09090b' : '#f8fafc')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0e1118' : '#f8fafc')
     set({ dark })
   }
   const applySystemTheme = (event: MediaQueryListEvent) => syncTheme(event.matches)

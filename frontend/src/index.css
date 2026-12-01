@@ -6,10 +6,13 @@
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-surface-muted: var(--surface-muted);
+  --color-inset: var(--inset);
   --color-border: var(--border);
+  --color-border-soft: var(--border-soft);
   --color-text: var(--text);
   --color-text-muted: var(--text-muted);
   --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
   --color-danger: var(--danger);
   --color-success: var(--success);
   --color-warning: var(--warning);
@@ -22,15 +25,21 @@
 :root {
   --canvas: #f8fafc;
   --surface: #ffffff;
-  --surface-muted: #f4f4f5;
-  --border: #e4e4e7;
-  --text: #18181b;
-  --text-muted: #52525b;
-  --accent: #4f46e5;
+  --surface-muted: #edf0f6;
+  --inset: #f6f8fb;
+  --border: #d9dfe9;
+  --border-soft: #e6eaf1;
+  --text: #172033;
+  --text-muted: #536078;
+  --accent: #4848b7;
+  --accent-soft: #eaeafd;
   --danger: #b91c1c;
   --success: #047857;
   --warning: #92400e;
-  --chart-grid: #d4d4d8;
+  --chart-grid: #e1e6ee;
+  --chart-download: #047e62;
+  --chart-upload: #5652cb;
+  --scroll-thumb: #aab5c6;
   --chart-tooltip: var(--surface);
   --chart-tooltip-text: var(--text);
   --chart-tooltip-border: var(--border);
@@ -52,17 +61,23 @@
 }
 
 :root.dark {
-  --canvas: #09090b;
-  --surface: #18181b;
-  --surface-muted: #27272a;
-  --border: #3f3f46;
-  --text: #fafafa;
-  --text-muted: #a1a1aa;
-  --accent: #a5b4fc;
+  --canvas: #0e1118;
+  --surface: #151a24;
+  --surface-muted: #212837;
+  --inset: #111621;
+  --border: #343f52;
+  --border-soft: #272f40;
+  --text: #edf0f7;
+  --text-muted: #a5b1c5;
+  --accent: #b6bbff;
+  --accent-soft: #27294b;
   --danger: #fca5a5;
   --success: #6ee7b7;
   --warning: #fcd34d;
-  --chart-grid: #3f3f46;
+  --chart-grid: #293242;
+  --chart-download: #53d6b5;
+  --chart-upload: #9b9bff;
+  --scroll-thumb: #536078;
 
   color-scheme: dark;
 }
@@ -70,14 +85,25 @@
 html {
   min-width: 320px;
   min-height: 100%;
-  scrollbar-color: #94a3b8 transparent;
+  scrollbar-color: var(--scroll-thumb) transparent;
   scrollbar-width: thin;
+}
+
+@media (min-width: 48rem) {
+  html { scrollbar-gutter: stable; }
 }
 
 body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
+}
+
+.workspace-content {
+  width: 100%;
+  max-width: 115rem;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 2.5vw, 2.5rem);
 }
 
 ::selection {
@@ -93,7 +119,7 @@ body {
 ::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 999px;
-  background: #94a3b8;
+  background: var(--scroll-thumb);
   background-clip: padding-box;
 }
 

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, Link2, Pause, Play } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
-import { Badge, Button, Card, ConfirmDialog, EmptyState, Input, Modal, Select, Skeleton, Tabs } from '../components/ui'
+import { Badge, Button, Card, ConfirmDialog, EmptyState, Modal, PageHeader, SearchInput, Select, Skeleton, Tabs } from '../components/ui'
 import { formatBytes, formatDuration, formatUnixTime } from '../lib/format'
 import { useLiveStore } from '../stores/useLiveStore'
 import { usePrefsStore } from '../stores/usePrefsStore'
@@ -16,7 +17,9 @@ type ConnectionWithProcess = ActiveConnection['metadata'] & { processPath?: stri
 function connectionFields(c: ActiveConnection | ClosedConnection) {
   const active = 'metadata' in c
   const host = active ? c.metadata.host || c.metadata.destinationIP : c.host || c.dstIp
-  const dst = active ? `${c.metadata.destinationIP}:${c.metadata.destinationPort}` : `${c.dstIp}:${c.dstPort}`
+  const ip = active ? c.metadata.destinationIP : c.dstIp
+  const port = active ? c.metadata.destinationPort : String(c.dstPort || '')
+  const dst = ip && port ? `${ip.includes(':') ? `[${ip}]` : ip}:${port}` : ip || port || '—'
   const chains = active
     ? c.chains
     : (() => {
@@ -35,8 +38,6 @@ function connectionFields(c: ActiveConnection | ClosedConnection) {
     up: active ? c.upload : c.uploadBytes,
     down: active ? c.download : c.downloadBytes,
     rule: c.rule,
-    port: active ? c.metadata.destinationPort : String(c.dstPort),
-    ip: active ? c.metadata.destinationIP : c.dstIp,
     duration: active
       ? formatDuration(Math.max(0, Date.now() - new Date(c.start).getTime()))
       : formatDuration(c.durationMs),
@@ -160,22 +161,17 @@ export default function ConnectionsPage() {
 
   return (
     <div className="min-w-0 space-y-4">
-      <header>
-        <h1 className="text-xl font-semibold tracking-tight">连接管理</h1>
-        <p className="mt-1 text-sm text-text-muted">查看实时连接、关闭异常会话与检索历史记录</p>
-      </header>
-
-      <div className="flex flex-wrap items-center">
+      <PageHeader title="连接审计" description="查看实时会话、代理链路与历史记录">
         <Tabs
           idBase="connections"
           value={tab}
           onChange={value => setTabPage(value)}
           items={[
-            { value: 'active', label: '实时活跃连接' },
-            { value: 'history', label: '历史已关闭连接' },
+            { value: 'active', label: '实时连接' },
+            { value: 'history', label: '历史连接' },
           ]}
         />
-      </div>
+      </PageHeader>
 
       <div
         role="tabpanel"
@@ -183,10 +179,10 @@ export default function ConnectionsPage() {
         aria-labelledby={`connections-tab-${tab}`}
         className="space-y-4"
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <Input
+        <Card className="flex min-w-0 flex-wrap items-center gap-2 p-3">
+          <SearchInput
             name="connections-search"
-            aria-label="过滤主机、进程或策略链"
+            aria-label="过滤主机、IP、进程或策略链"
             placeholder="过滤主机、IP、进程或策略链…"
             className="w-full sm:w-auto sm:min-w-48 sm:flex-1"
             value={query}
@@ -200,9 +196,9 @@ export default function ConnectionsPage() {
                   setPaused(!paused)
                 }}
               >
-                {paused ? '恢复更新' : '暂停更新'}
+                {paused ? <Play size={14} aria-hidden /> : <Pause size={14} aria-hidden />}{paused ? '恢复更新' : '暂停更新'}
               </Button>
-              <Button variant="danger" onClick={() => setConfirm('all')}>
+              <Button variant="danger-outline" onClick={() => setConfirm('all')}>
                 断开全部
               </Button>
             </>
@@ -222,19 +218,20 @@ export default function ConnectionsPage() {
                 <option value="604800">7 天</option>
                 <option value="2592000">30 天</option>
               </Select>
-              <Button variant="danger" onClick={() => setConfirm('history')}>
+              <Button variant="danger-outline" onClick={() => setConfirm('history')}>
                 清空历史连接
               </Button>
             </>
           )}
-        </div>
+        </Card>
 
         {tab === 'active' && (
-          <p className="text-sm text-text-muted tabular-nums">
-            活跃 {entries.length} / {(paused ? frozen : live).length} · 上传{' '}
-            {formatBytes(entries.reduce((n, c) => n + c.upload, 0))} · 下载{' '}
-            {formatBytes(entries.reduce((n, c) => n + c.download, 0))}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-text-muted">
+            <span className="inline-flex items-center gap-1.5"><Link2 size={14} aria-hidden className="text-accent" />活跃 <strong className="font-medium text-text">{entries.length} / {(paused ? frozen : live).length}</strong></span>
+            <span className="inline-flex items-center gap-1.5"><ArrowUp size={14} aria-hidden className="text-[var(--chart-upload)]" />上传 <strong className="font-medium text-text">{formatBytes(entries.reduce((n, c) => n + c.upload, 0))}</strong></span>
+            <span className="inline-flex items-center gap-1.5"><ArrowDown size={14} aria-hidden className="text-[var(--chart-download)]" />下载 <strong className="font-medium text-text">{formatBytes(entries.reduce((n, c) => n + c.download, 0))}</strong></span>
+            {paused && <Badge className="text-warning">已暂停</Badge>}
+          </div>
         )}
 
         {tab === 'history' && historyLoading ? (
@@ -256,52 +253,54 @@ export default function ConnectionsPage() {
           </Card>
         ) : (
           <>
-            <Card className="hidden overflow-hidden md:block">
+            <Card className="hidden overflow-hidden xl:block">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[820px] border-collapse text-left text-sm">
-                  <thead className="border-b border-border bg-surface-muted/60 text-xs text-text-muted">
+                <table className="w-full min-w-[810px] table-fixed border-collapse text-left text-sm">
+                  <thead className="border-b border-border-soft bg-inset text-xs text-text-muted">
                     <tr>
-                      <th className="px-3 py-2.5 font-medium">主机 / 目标</th>
+                      <th className="w-[24%] px-4 py-2.5 font-medium">主机 / 目标</th>
                       <th className="px-3 py-2.5 font-medium">规则与链路</th>
-                      <th className="px-3 py-2.5 font-medium">端口 / IP</th>
-                      <th className="px-3 py-2.5 text-right font-medium">上传</th>
-                      <th className="px-3 py-2.5 text-right font-medium">下载</th>
-                      <th className="px-3 py-2.5 text-right font-medium">操作</th>
+                      <th className="w-[16%] px-3 py-2.5 font-medium">目标 IP / 端口</th>
+                      <th className="w-[10%] px-3 py-2.5 text-right font-medium">上传</th>
+                      <th className="w-[10%] px-3 py-2.5 text-right font-medium">下载</th>
+                      <th className="w-29 px-4 py-2.5 text-right font-medium">操作</th>
                     </tr>
                   </thead>
                   <tbody>
                     {visible.map(c => {
                       const f = connectionFields(c)
                       return (
-                        <tr key={c.id} className="border-b border-border last:border-0 hover:bg-surface-muted/40">
-                          <td className="px-3 py-3">
+                        <tr key={c.id} className="border-b border-border-soft last:border-0 hover:bg-surface-muted/45 focus-within:bg-surface-muted/45">
+                          <td className="px-4 py-1.5">
                             <button
                               type="button"
-                              className="max-w-60 truncate rounded-sm text-left font-medium text-accent underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                              className="block max-w-full cursor-pointer truncate rounded-sm text-left font-medium text-text underline-offset-3 hover:text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+                              title={f.host || f.dst}
                               onClick={() => setSelected(c)}
                             >
-                              {f.host || '未知主机'}
+                              {f.host || f.dst}
                             </button>
                           </td>
-                          <td className="max-w-72 px-3 py-3">
-                            <span className="block truncate">
-                              {f.rule || '—'} · {f.chains.join(' → ') || '—'}
-                            </span>
+                          <td className="px-3 py-1.5">
+                            <div className="flex items-center gap-2" title={[f.rule, ...f.chains].filter(Boolean).join(' · ')}>
+                              {f.rule && <Badge className="max-w-[42%] shrink-0"><span className="truncate">{f.rule}</span></Badge>}
+                              <span className="truncate text-xs text-text-muted">{f.chains.join(' → ') || '—'}</span>
+                            </div>
                           </td>
-                          <td className="px-3 py-3 text-text-muted tabular-nums">
-                            {f.port} / {f.ip}
+                          <td className="px-3 py-1.5 text-xs text-text-muted tabular-nums">
+                            <span className="block truncate" title={f.dst}>{f.dst}</span>
                           </td>
-                          <td className="px-3 py-3 text-right font-mono tabular-nums">{formatBytes(f.up)}</td>
-                          <td className="px-3 py-3 text-right font-mono tabular-nums">{formatBytes(f.down)}</td>
-                          <td className="px-3 py-3">
-                            <div className="flex justify-end gap-1">
+                          <td className="px-3 py-1.5 text-right text-xs whitespace-nowrap tabular-nums">{formatBytes(f.up)}</td>
+                          <td className="px-3 py-1.5 text-right text-xs whitespace-nowrap tabular-nums">{formatBytes(f.down)}</td>
+                          <td className="px-3 py-1.5">
+                            <div className="flex justify-end">
                               <Button size="sm" variant="ghost" onClick={() => setSelected(c)}>
                                 详情
                               </Button>
                               {f.active && (
                                 <Button
                                   size="sm"
-                                  variant="danger"
+                                  variant="danger-quiet"
                                   onClick={() => {
                                     setSelected(c)
                                     setConfirm('one')
@@ -320,13 +319,12 @@ export default function ConnectionsPage() {
               </div>
             </Card>
 
-            <div className="space-y-2 md:hidden">
+            <div className="grid gap-2 sm:grid-cols-2 xl:hidden">
               {visible.map(c => {
                 const f = connectionFields(c)
                 return (
                   <Card key={c.id} className="min-w-0 space-y-3 p-3">
                     <div>
-                      <span className="text-xs text-text-muted">目标</span>
                       <button
                         type="button"
                         className="mt-0.5 block break-all rounded-sm text-left font-medium text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
@@ -334,11 +332,11 @@ export default function ConnectionsPage() {
                       >
                         {f.host || f.dst}
                       </button>
-                      <span className="text-xs text-text-muted">{f.dst}</span>
+                      {f.dst !== (f.host || f.dst) && <span className="break-all text-xs text-text-muted">{f.dst}</span>}
                     </div>
                     <div>
                       <span className="text-xs text-text-muted">链路</span>
-                      <div className="break-all text-sm">
+                      <div className="text-sm wrap-anywhere">
                         {f.rule || '—'} · {f.chains.join(' → ') || '—'}
                       </div>
                     </div>
@@ -352,14 +350,14 @@ export default function ConnectionsPage() {
                         {f.duration}
                       </div>
                     </div>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex justify-end gap-2 border-t border-border-soft pt-2">
                       <Button size="sm" variant="ghost" onClick={() => setSelected(c)}>
                         详情
                       </Button>
                       {f.active && (
                         <Button
                           size="sm"
-                          variant="danger"
+                          variant="danger-quiet"
                           onClick={() => {
                             setSelected(c)
                             setConfirm('one')
