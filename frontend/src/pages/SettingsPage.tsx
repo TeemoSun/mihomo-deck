@@ -1,13 +1,13 @@
 import { useEffect, useReducer, useState } from 'react'
 import { useBlocker } from 'react-router-dom'
-import { api } from '../api/client'
-import { Badge, Button, Card, ConfirmDialog, Field, Input, Select, Switch } from '../components/ui'
+import { api, ApiError } from '../api/client'
+import { Badge, Button, Card, ConfirmDialog, Field, Input, Modal, Select, Switch } from '../components/ui'
 import { formatBytes } from '../lib/format'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useLiveStore } from '../stores/useLiveStore'
 import { usePrefsStore } from '../stores/usePrefsStore'
 import { useToastStore } from '../stores/useToastStore'
-import type { DBStats, MihomoConfig, Preferences } from '../types/api'
+import type { DBStats, MihomoConfig, MihomoConfigMeta, Preferences } from '../types/api'
 
 const fields: [string, string, string[]?][] = [
   ['mode', '运行模式', ['rule', 'global', 'direct']],
@@ -33,8 +33,13 @@ const switches: [string, string][] = [
   ['geo-auto-update', '自动更新 Geo'],
 ]
 
+const defaultReloadRequired = ['unified-delay', 'geodata-mode', 'geo-auto-update', 'geo-update-interval', 'global-ua']
 const portFields = ['mixed-port', 'port', 'socks-port', 'redir-port', 'tproxy-port']
 const numeric = (key: string) => portFields.includes(key) || key === 'geo-update-interval'
+const fieldLabel = (key: string) =>
+  fields.find(([name]) => name === key)?.[1] ?? switches.find(([name]) => name === key)?.[1] ?? key
+const errorText = (reason: unknown, fallback: string) =>
+  reason instanceof ApiError && reason.message ? reason.message : fallback
 
 const labels: Record<string, string> = {
   rule: '规则',
@@ -75,11 +80,14 @@ type ConfirmState =
 
 export default function SettingsPage() {
   const [original, setOriginal] = useState<MihomoConfig | null>(null)
+  const [meta, setMeta] = useState<MihomoConfigMeta | null>(null)
   const [configEdits, setConfigEdits] = useState<Partial<MihomoConfig>>({})
   const [tunEdits, setTunEdits] = useState<Record<string, unknown>>({})
   const [configErrors, setConfigErrors] = useState<Record<string, string>>({})
   const [draftErrors, setDraftErrors] = useState<Record<string, string>>({})
   const [savingConfig, setSavingConfig] = useState(false)
+  const [reloadPromptKeys, setReloadPromptKeys] = useState<string[] | null>(null)
+  const [pendingReloadKeys, setPendingReloadKeys] = useState<string[]>([])
   const [configRevision, refreshConfig] = useReducer(n => n + 1, 0)
   const [stats, setStats] = useState<DBStats | null>(null)
   const [statsRevision, refreshStats] = useReducer(n => n + 1, 0)
@@ -190,7 +198,7 @@ export default function SettingsPage() {
         setDraftEdits({})
         showSuccess('参数已保存')
       })
-      .catch(() => showError('保存参数失败'))
+      .catch(reason => showError(errorText(reason, '保存参数失败')))
       .finally(() => setSavingDraft(false))
   }
 
@@ -201,9 +209,15 @@ export default function SettingsPage() {
       .then(v => {
         if (!c.signal.aborted) setOriginal(v)
       })
-      .catch(() => {
-        if (!c.signal.aborted) showError('加载内核配置失败')
+      .catch(reason => {
+        if (!c.signal.aborted) showError(errorText(reason, '加载内核配置失败'))
       })
+    void api
+      .configsMeta(c.signal)
+      .then(v => {
+        if (!c.signal.aborted) setMeta(v)
+      })
+      .catch(() => {})
     return () => c.abort()
   }, [configRevision, showError])
 
@@ -253,24 +267,33 @@ export default function SettingsPage() {
     setSavingConfig(true)
     void api
       .patchConfig(changes)
-      .then(() => {
+      .then(res => {
         setOriginal(v => v && { ...v, ...changes })
         setConfigEdits({})
         setTunEdits({})
         setConfigErrors({})
-        refreshConfig()
         window.dispatchEvent(new Event('deck-mode'))
-        showSuccess('内核配置已应用')
+        if (res?.reloadRequiredKeys?.length) {
+          setPendingReloadKeys(keys => Array.from(new Set([...keys, ...res.reloadRequiredKeys])))
+          setReloadPromptKeys(res.reloadRequiredKeys)
+        } else {
+          refreshConfig()
+          showSuccess(res?.persisted ? '内核配置已应用并写入配置文件' : '内核配置已应用（仅本次运行时生效）')
+        }
       })
-      .catch(() => showError('应用内核配置失败'))
+      .catch(reason => showError(errorText(reason, '应用内核配置失败')))
       .finally(() => setSavingConfig(false))
   }
+
+  const reloadRequiredSet = new Set(meta?.reloadRequiredKeys ?? defaultReloadRequired)
+  const managedWritable = Boolean(meta?.managed && meta.writable)
 
   const applyConfig = () => {
     if (!original || savingConfig) return
     const changes: Partial<MihomoConfig> = {}
     const errors: Record<string, string> = {}
     for (const [key, raw] of Object.entries(configEdits)) {
+      if (reloadRequiredSet.has(key) && !managedWritable) continue
       let value = raw
       if (numeric(key)) {
         const input = String(raw).trim()
@@ -290,7 +313,8 @@ export default function SettingsPage() {
       return
     }
     setConfigErrors({})
-    if (Object.keys(tunEdits).some(k => tun[k] !== oldTun[k])) changes.tun = tun
+    const tunChanges = Object.fromEntries(Object.entries(tunEdits).filter(([k, v]) => v !== oldTun[k]))
+    if (Object.keys(tunChanges).length) changes.tun = tunChanges
     if (!Object.keys(changes).length) return
     const critical =
       'allow-lan' in changes ||
@@ -310,11 +334,12 @@ export default function SettingsPage() {
         showSuccess('操作完成')
         refresh?.()
       })
-      .catch(() => showError('操作失败'))
+      .catch(reason => showError(errorText(reason, '操作失败')))
       .finally(() => setBusyAction(null))
   }
 
-  const savePref = (p: Partial<Preferences>) => void savePrefs(p).catch(() => showError('保存偏好失败'))
+  const savePref = (p: Partial<Preferences>) =>
+    void savePrefs(p).catch(reason => showError(errorText(reason, '保存偏好失败')))
 
   return (
     <div className="min-w-0 space-y-5">
@@ -324,44 +349,121 @@ export default function SettingsPage() {
       </header>
 
       <Card className="space-y-4 p-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">Mihomo 内核参数</h2>
-          {coreDirty && <Badge>有未保存更改</Badge>}
+          <div className="flex flex-wrap items-center gap-2">
+            {meta && (
+              <Badge className={managedWritable ? '!text-success' : meta.managed ? '!text-danger' : ''}>
+                {meta.managed ? (meta.writable ? '已托管 config.yaml' : '配置不可写') : '纯 API 模式'}
+              </Badge>
+            )}
+            {coreDirty && <Badge>有未保存更改</Badge>}
+          </div>
         </div>
+        {meta?.managed && !meta.writable && meta.error && (
+          <div role="alert" className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">
+            {meta.error}
+          </div>
+        )}
+        {meta && !meta.managed && (
+          <div className="rounded-md border border-border bg-surface-muted px-3 py-2 text-xs text-text-muted">
+            当前为纯 API 控制模式：热更新参数仅在内存中生效，Mihomo 重启后将恢复配置文件默认值；标有「需挂载配置」的参数不支持运行时热更新，请挂载{' '}
+            <code className="font-mono">config.yaml</code> 并设置 <code className="font-mono">MIHOMO_CONFIG_PATH</code> 后再修改。
+          </div>
+        )}
+        {pendingReloadKeys.length > 0 && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
+            <span>
+              以下配置已写入文件，尚未重载生效：{pendingReloadKeys.map(fieldLabel).join('、')}
+            </span>
+            <Button
+              size="sm"
+              variant="primary"
+              loading={busyAction === 'inline-reload'}
+              onClick={() =>
+                runAction('inline-reload', () => api.reloadConfig(true), () => {
+                  setPendingReloadKeys([])
+                  refreshConfig()
+                })
+              }
+            >
+              立即重载生效
+            </Button>
+          </div>
+        )}
         {config && (
           <fieldset disabled={savingConfig} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {fields.map(([key, label, options]) => (
-                <Field key={key} id={`config-${key}`} label={label} error={configErrors[key]}>
-                  {options ? (
-                    <Select
-                      className="w-full"
-                      value={String(config[key] ?? '').toLowerCase()}
-                      onChange={e => change(key, e.target.value)}
-                    >
-                      {options.map(v => (
-                        <option key={v} value={v}>
-                          {labels[v] ?? v}
-                        </option>
-                      ))}
-                    </Select>
-                  ) : (
-                    <Input
-                      name={`config-${key}`}
-                      inputMode={numeric(key) ? 'numeric' : undefined}
-                      className="w-full"
-                      value={String(config[key] ?? '')}
-                      onChange={e => change(key, e.target.value)}
-                    />
-                  )}
-                </Field>
-              ))}
+              {fields.map(([key, label, options]) => {
+                const reloadOnly = reloadRequiredSet.has(key)
+                const fieldDisabled = reloadOnly && !managedWritable
+                return (
+                  <Field
+                    key={key}
+                    id={`config-${key}`}
+                    label={
+                      reloadOnly ? (
+                        <span className="inline-flex flex-wrap items-center gap-1.5">
+                          <span>{label}</span>
+                          <Badge>{managedWritable ? '需重载生效' : '需挂载配置'}</Badge>
+                        </span>
+                      ) : (
+                        label
+                      )
+                    }
+                    error={configErrors[key]}
+                  >
+                    {options ? (
+                      <Select
+                        className="w-full"
+                        disabled={fieldDisabled}
+                        value={String(config[key] ?? '').toLowerCase()}
+                        onChange={e => change(key, e.target.value)}
+                      >
+                        {options.map(v => (
+                          <option key={v} value={v}>
+                            {labels[v] ?? v}
+                          </option>
+                        ))}
+                      </Select>
+                    ) : (
+                      <Input
+                        name={`config-${key}`}
+                        disabled={fieldDisabled}
+                        inputMode={numeric(key) ? 'numeric' : undefined}
+                        className="w-full"
+                        value={String(config[key] ?? '')}
+                        onChange={e => change(key, e.target.value)}
+                      />
+                    )}
+                  </Field>
+                )
+              })}
             </div>
 
             <div className="flex flex-wrap gap-4">
-              {switches.map(([key, label]) => (
-                <Switch key={key} label={label} checked={Boolean(config[key])} onChange={v => change(key, v)} />
-              ))}
+              {switches.map(([key, label]) => {
+                const reloadOnly = reloadRequiredSet.has(key)
+                const switchDisabled = reloadOnly && !managedWritable
+                return (
+                  <Switch
+                    key={key}
+                    disabled={switchDisabled}
+                    label={
+                      reloadOnly ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span>{label}</span>
+                          <Badge>{managedWritable ? '需重载' : '需挂载配置'}</Badge>
+                        </span>
+                      ) : (
+                        label
+                      )
+                    }
+                    checked={Boolean(config[key])}
+                    onChange={v => change(key, v)}
+                  />
+                )
+              })}
             </div>
 
             <h3 className="font-medium">TUN</h3>
@@ -580,7 +682,12 @@ export default function SettingsPage() {
           const current = confirm
           if (!current) return
           if (current.kind === 'config') patch(current.changes)
-          if (current.kind === 'reload') runAction('reload', api.reloadConfig, refreshConfig)
+          if (current.kind === 'reload') {
+            runAction('reload', () => api.reloadConfig(true), () => {
+              setPendingReloadKeys([])
+              refreshConfig()
+            })
+          }
           if (current.kind === 'restart') {
             runAction(
               'restart',
@@ -588,7 +695,10 @@ export default function SettingsPage() {
                 await api.restart()
                 await new Promise(resolve => setTimeout(resolve, 1500))
               },
-              refreshConfig,
+              () => {
+                setPendingReloadKeys([])
+                refreshConfig()
+              },
             )
           }
           if (current.kind === 'prune') runAction('prune', api.prune, refreshStats)
@@ -610,6 +720,73 @@ export default function SettingsPage() {
       >
         离开此页面将丢弃尚未保存的内核配置或偏好更改。
       </ConfirmDialog>
+
+      <Modal
+        open={reloadPromptKeys !== null}
+        onClose={() => {
+          if (!busyAction) setReloadPromptKeys(null)
+        }}
+        title="配置已写入文件，需重载生效"
+      >
+        <div className="space-y-4 text-sm">
+          <p className="text-text-muted">
+            以下配置项已写入 <code className="rounded bg-surface-muted px-1 py-0.5 font-mono text-xs">{meta?.path || 'config.yaml'}</code>
+            ，但 Mihomo 热更新接口不会即时应用它们：
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {reloadPromptKeys?.map(key => <Badge key={key}>{fieldLabel(key)}</Badge>)}
+          </div>
+          <p className="text-text-muted">
+            推荐点击「立即重载配置」，内核会在进程内重新读取配置文件使之立即生效；如需彻底重初始化内核，可选择「重启内核」。
+          </p>
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <Button variant="ghost" disabled={Boolean(busyAction)} onClick={() => setReloadPromptKeys(null)}>
+              稍后生效
+            </Button>
+            <Button
+              variant="danger"
+              loading={busyAction === 'prompt-restart'}
+              disabled={Boolean(busyAction && busyAction !== 'prompt-restart')}
+              onClick={() => {
+                setBusyAction('prompt-restart')
+                void api
+                  .restart()
+                  .then(async () => {
+                    await new Promise(resolve => setTimeout(resolve, 1500))
+                    setPendingReloadKeys([])
+                    setReloadPromptKeys(null)
+                    refreshConfig()
+                    showSuccess('内核已重启，新配置已生效')
+                  })
+                  .catch(reason => showError(errorText(reason, '重启内核失败')))
+                  .finally(() => setBusyAction(null))
+              }}
+            >
+              重启内核
+            </Button>
+            <Button
+              variant="primary"
+              loading={busyAction === 'prompt-reload'}
+              disabled={Boolean(busyAction && busyAction !== 'prompt-reload')}
+              onClick={() => {
+                setBusyAction('prompt-reload')
+                void api
+                  .reloadConfig(true)
+                  .then(() => {
+                    setPendingReloadKeys([])
+                    setReloadPromptKeys(null)
+                    refreshConfig()
+                    showSuccess('配置已重载并生效')
+                  })
+                  .catch(reason => showError(errorText(reason, '重载配置失败')))
+                  .finally(() => setBusyAction(null))
+              }}
+            >
+              立即重载配置
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   )
 }

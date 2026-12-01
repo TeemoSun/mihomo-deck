@@ -60,7 +60,7 @@ docker compose up -d
 
 启动后访问 `http://<NAS-IP>:18080`（默认端口 `18080`，可通过 `DECK_PORT` 调整）。
 
-同一 Compose 项目内，Mihomo 从 `./data/config.yaml` 读取配置。用 `external-controller: 0.0.0.0:9090` 监听容器网络，Deck 默认连接 `http://mihomo:9090`。连接 Compose 网络外的控制器时，在 `.env` 中将 `MIHOMO_URL` 改为 Deck 容器能访问的地址，例如 `http://192.168.5.2:9090`。
+同一 Compose 项目内，Mihomo 从 `./data/config.yaml` 读取配置。用 `external-controller: 0.0.0.0:9090` 监听容器网络，Deck 默认连接 `http://mihomo:9090`，并通过 `./data:/mihomo-config` 与 `MIHOMO_CONFIG_PATH=/mihomo-config/config.yaml` 将内核设置改动保留注释写入 `config.yaml`（需确保宿主机 `./data/config.yaml` 允许容器 UID `1000` 读写；修改不支持热更新的参数后，页面会自动提示一键重载配置）。连接 Compose 网络外的控制器时，在 `.env` 中将 `MIHOMO_URL` 改为 Deck 容器能访问的地址（例如 `http://192.168.5.2:9090`）并将 `MIHOMO_CONFIG_PATH` 留空以切换为纯 API 控制模式。
 
 > **安全说明**
 > - Compose 默认只在项目网络内提供 `9090` 控制端口。启用示例中注释的 `9090:9090` 会允许客户端直连 Mihomo，绕过 Deck 登录。
@@ -80,6 +80,7 @@ docker compose up -d
 | `STATIC_DIR` | 前端静态资源目录，示例 Compose 固定为 `/app/static` | `/app/static` |
 | `MIHOMO_URL` | Mihomo external-controller 的 HTTP(S) 地址，支持路径前缀，禁止内嵌凭据、查询串和片段 | Compose 为 `http://mihomo:9090`，独立运行 Go 服务为 `http://127.0.0.1:9090` |
 | `MIHOMO_SECRET` | Mihomo external-controller 配置的 `secret`，由 Deck 服务端使用 | 空 |
+| `MIHOMO_CONFIG_PATH` | 可选，Mihomo `config.yaml` 在 Deck 容器内的路径（如 `/mihomo-config/config.yaml`）；配置后支持持久化写入并修改需重载的参数 | 示例 Compose 为 `/mihomo-config/config.yaml`，独立运行为空 |
 | `AUTH_USERNAME` | 管理员用户名，每次启动时校验，须包含非空白字符 | `admin` |
 | `AUTH_PASSWORD` | 管理员密码，每次启动必填，须为 8–72 个 UTF-8 字节且避开弱占位值 | 无可用默认值 |
 | `JWT_SECRET` | JWT 与 CSRF 签名密钥，必填，至少 16 字节且避开弱占位值 | 无可用默认值 |

@@ -41,6 +41,7 @@ func TestLoadValidatesProxyCIDRsAndTelemetryBounds(t *testing.T) {
 		{"RETENTION_DAYS", "3651"},
 		{"SNAPSHOT_INTERVAL_MIN", "-1"},
 		{"SNAPSHOT_INTERVAL_MIN", "10081"},
+		{"MIHOMO_CONFIG_PATH", "relative/config.yaml"},
 	} {
 		t.Run(tc.key+"/"+tc.value, func(t *testing.T) {
 			t.Setenv(tc.key, tc.value)

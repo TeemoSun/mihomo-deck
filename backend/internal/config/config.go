@@ -5,18 +5,19 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
 
 type Config struct {
-	Port, DBPath, StaticDir, MihomoURL, MihomoSecret, AuthUsername, AuthPassword, JWTSecret string
-	TrustProxy                                                                              bool
-	TrustedProxies                                                                          string
-	TrustedProxyNets                                                                        []*net.IPNet
-	CookieSecure                                                                            string
-	RetentionDays, SnapshotIntervalMin                                                      int
-	LogPersistLevel, TZ                                                                     string
+	Port, DBPath, StaticDir, MihomoURL, MihomoSecret, MihomoConfigPath, AuthUsername, AuthPassword, JWTSecret string
+	TrustProxy                                                                                                bool
+	TrustedProxies                                                                                            string
+	TrustedProxyNets                                                                                          []*net.IPNet
+	CookieSecure                                                                                              string
+	RetentionDays, SnapshotIntervalMin                                                                        int
+	LogPersistLevel, TZ                                                                                       string
 }
 
 func env(key, fallback string) string {
@@ -34,7 +35,13 @@ func integer(key string, fallback int) (int, error) {
 	return n, nil
 }
 func Load() (Config, error) {
-	c := Config{Port: env("PORT", "8080"), DBPath: env("DB_PATH", "/data/mihomo-deck.db"), StaticDir: env("STATIC_DIR", "/app/static"), MihomoURL: env("MIHOMO_URL", "http://127.0.0.1:9090"), MihomoSecret: env("MIHOMO_SECRET", ""), AuthUsername: env("AUTH_USERNAME", "admin"), AuthPassword: env("AUTH_PASSWORD", ""), JWTSecret: env("JWT_SECRET", ""), CookieSecure: env("COOKIE_SECURE", "false"), LogPersistLevel: env("LOG_PERSIST_LEVEL", "info"), TZ: env("TZ", "Asia/Shanghai")}
+	c := Config{Port: env("PORT", "8080"), DBPath: env("DB_PATH", "/data/mihomo-deck.db"), StaticDir: env("STATIC_DIR", "/app/static"), MihomoURL: env("MIHOMO_URL", "http://127.0.0.1:9090"), MihomoSecret: env("MIHOMO_SECRET", ""), MihomoConfigPath: strings.TrimSpace(env("MIHOMO_CONFIG_PATH", "")), AuthUsername: env("AUTH_USERNAME", "admin"), AuthPassword: env("AUTH_PASSWORD", ""), JWTSecret: env("JWT_SECRET", ""), CookieSecure: env("COOKIE_SECURE", "false"), LogPersistLevel: env("LOG_PERSIST_LEVEL", "info"), TZ: env("TZ", "Asia/Shanghai")}
+	if c.MihomoConfigPath != "" {
+		if !filepath.IsAbs(c.MihomoConfigPath) {
+			return c, fmt.Errorf("MIHOMO_CONFIG_PATH must be an absolute path")
+		}
+		c.MihomoConfigPath = filepath.Clean(c.MihomoConfigPath)
+	}
 	upstream, err := url.Parse(c.MihomoURL)
 	if err != nil || (upstream.Scheme != "http" && upstream.Scheme != "https") ||
 		upstream.Hostname() == "" || upstream.ForceQuery || upstream.RawQuery != "" ||

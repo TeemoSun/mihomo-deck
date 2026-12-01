@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/TeemoSun/mihomo-deck/internal/database"
@@ -21,6 +22,7 @@ func (s *Server) proxyRouter() http.Handler {
 	r := chi.NewRouter()
 	r.Get("/version", s.proxy)
 	r.Get("/configs", s.proxy)
+	r.Get("/configs/meta", s.proxy)
 	r.Patch("/configs", s.proxy)
 	r.Put("/configs/reload", s.proxy)
 	r.Post("/configs/geo", s.proxy)
@@ -56,19 +58,15 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 	switch pattern {
 	case "/api/mihomo/version":
 		data, err = c.Version(ctx)
+	case "/api/mihomo/configs/meta":
+		write(w, mihomo.InspectConfigFile(s.cfg.MihomoConfigPath))
+		return
 	case "/api/mihomo/configs":
-		if r.Method == "GET" {
+		if r.Method == http.MethodGet {
 			data, err = c.Configs(ctx)
 		} else {
-			var b []byte
-			b, err = io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
-			if err == nil && !json.Valid(b) {
-				fail(w, 400)
-				return
-			}
-			if err == nil {
-				data, err = c.PatchConfigs(ctx, b)
-			}
+			s.patchConfigs(w, r)
+			return
 		}
 	case "/api/mihomo/configs/reload":
 		data, err = c.ReloadConfigs(ctx, r.URL.Query().Get("force") == "true")
@@ -198,23 +196,7 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		var timeout net.Error
-		if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &timeout) && timeout.Timeout() {
-			fail(w, http.StatusGatewayTimeout)
-			return
-		}
-		var upstream *mihomo.UpstreamError
-		if errors.As(err, &upstream) && upstream.Err == nil && upstream.StatusCode >= 400 {
-			contentType := "text/plain"
-			if json.Valid(upstream.Body) {
-				contentType = "application/json"
-			}
-			w.Header().Set("Content-Type", contentType)
-			w.WriteHeader(upstream.StatusCode)
-			_, _ = w.Write(upstream.Body)
-			return
-		}
-		fail(w, 502)
+		s.writeProxyError(w, err)
 		return
 	}
 	if !json.Valid(data) {
@@ -228,6 +210,139 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(data)
+}
+
+func (s *Server) writeProxyError(w http.ResponseWriter, err error) {
+	var timeout net.Error
+	if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &timeout) && timeout.Timeout() {
+		fail(w, http.StatusGatewayTimeout)
+		return
+	}
+	var upstream *mihomo.UpstreamError
+	if errors.As(err, &upstream) && upstream.Err == nil && upstream.StatusCode >= 400 {
+		contentType := "text/plain"
+		if json.Valid(upstream.Body) {
+			contentType = "application/json"
+		}
+		w.Header().Set("Content-Type", contentType)
+		w.WriteHeader(upstream.StatusCode)
+		_, _ = w.Write(upstream.Body)
+		return
+	}
+	fail(w, 502)
+}
+
+type patchConfigResult struct {
+	Persisted          bool     `json:"persisted"`
+	HotPatchedKeys     []string `json:"hotPatchedKeys"`
+	ReloadRequiredKeys []string `json:"reloadRequiredKeys"`
+}
+
+func writeJSONError(w http.ResponseWriter, status int, msg string, extra map[string]any) {
+	payload := map[string]any{"error": msg}
+	for k, v := range extra {
+		payload[k] = v
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func nonNilStrings(items []string) []string {
+	if items == nil {
+		return []string{}
+	}
+	return items
+}
+
+func (s *Server) patchConfigs(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		fail(w, http.StatusBadRequest)
+		return
+	}
+	parsed, parseErr := mihomo.ParseConfigPatch(body)
+	if parseErr != nil {
+		writeJSONError(w, http.StatusBadRequest, parseErr.Error(), nil)
+		return
+	}
+
+	ctx := r.Context()
+	managed := strings.TrimSpace(s.cfg.MihomoConfigPath) != ""
+	if !managed && len(parsed.ReloadRequiredKeys) > 0 {
+		writeJSONError(
+			w,
+			http.StatusBadRequest,
+			"当前未挂载 Mihomo 配置文件，标有「需重载」的参数不支持运行时热更新，请配置 MIHOMO_CONFIG_PATH 或手动修改 config.yaml 后重载",
+			map[string]any{"reloadRequiredKeys": parsed.ReloadRequiredKeys},
+		)
+		return
+	}
+
+	var hotBytes []byte
+	if len(parsed.HotPatch) > 0 {
+		// Mihomo's PATCH /configs tunSchema treats Enable as non-pointer bool (zero-value false);
+		// fill current tun.enable whenever a partial tun patch omits it so TUN isn't disabled silently.
+		if tunRaw, ok := parsed.HotPatch["tun"]; ok {
+			tunMap := tunRaw.(map[string]any)
+			if _, hasEnable := tunMap["enable"]; !hasEnable {
+				if currRaw, cfgErr := s.client.Configs(ctx); cfgErr == nil {
+					var curr struct {
+						Tun struct {
+							Enable bool `json:"enable"`
+						} `json:"tun"`
+					}
+					if json.Unmarshal(currRaw, &curr) == nil {
+						tunMap["enable"] = curr.Tun.Enable
+					}
+				}
+			}
+		}
+		hotBytes, err = json.Marshal(parsed.HotPatch)
+		if err != nil {
+			fail(w, http.StatusBadRequest)
+			return
+		}
+	}
+
+	if !managed {
+		if _, err := s.client.PatchConfigs(ctx, hotBytes); err != nil {
+			s.writeProxyError(w, err)
+			return
+		}
+		write(w, patchConfigResult{
+			Persisted:          false,
+			HotPatchedKeys:     nonNilStrings(parsed.HotPatchKeys),
+			ReloadRequiredKeys: []string{},
+		})
+		return
+	}
+
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
+
+	status := mihomo.InspectConfigFile(s.cfg.MihomoConfigPath)
+	if !status.Writable {
+		writeJSONError(w, http.StatusConflict, status.Error, nil)
+		return
+	}
+	backup, err := mihomo.ApplyConfigFilePatch(s.cfg.MihomoConfigPath, parsed.All)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "写入配置文件失败: "+err.Error(), nil)
+		return
+	}
+	if len(hotBytes) > 0 {
+		if _, err := s.client.PatchConfigs(ctx, hotBytes); err != nil {
+			_ = mihomo.RestoreConfigFile(s.cfg.MihomoConfigPath, backup)
+			s.writeProxyError(w, err)
+			return
+		}
+	}
+	write(w, patchConfigResult{
+		Persisted:          true,
+		HotPatchedKeys:     nonNilStrings(parsed.HotPatchKeys),
+		ReloadRequiredKeys: nonNilStrings(parsed.ReloadRequiredKeys),
+	})
 }
 
 // Chi matches RawPath when it is present, so its parameters still need decoding.

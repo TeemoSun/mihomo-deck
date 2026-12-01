@@ -30,6 +30,7 @@ type Server struct {
 	nextAttemptPrune time.Time
 	bcryptSlots      chan struct{}
 	prefsMu          sync.Mutex
+	configMu         sync.Mutex
 	wsMu             sync.Mutex
 	ws               map[*websocket.Conn]liveSocket
 	wsClosing        bool
