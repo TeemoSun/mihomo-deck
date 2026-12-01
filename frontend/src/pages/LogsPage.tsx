@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { Copy, Pause, Play } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
-import { Badge, Button, Card, ConfirmDialog, EmptyState, Input, SegmentedControl, Skeleton, Tabs } from '../components/ui'
+import { Badge, Button, Card, ConfirmDialog, EmptyState, PageHeader, SearchInput, SegmentedControl, Skeleton, Tabs } from '../components/ui'
 import { formatUnixTime } from '../lib/format'
 import { useLiveStore, type LiveLogEntry } from '../stores/useLiveStore'
 import { usePrefsStore } from '../stores/usePrefsStore'
@@ -9,6 +10,12 @@ import { useToastStore } from '../stores/useToastStore'
 import type { LogEntry, PagedLogs } from '../types/api'
 
 const levels = { all: '全部', debug: 'DEBUG', info: 'INFO', warning: 'WARNING', error: 'ERROR' } as const
+const levelItems = [
+  { value: 'all', label: '全部' }, { value: 'debug', label: '调试' }, { value: 'info', label: '信息' },
+  { value: 'warning', label: '警告' }, { value: 'error', label: '错误' },
+]
+const logColumns = 'grid-cols-[auto_minmax(0,1fr)_2rem] items-start gap-x-2 sm:grid-cols-[9rem_4.5rem_minmax(0,1fr)_2rem] sm:gap-x-3'
+const levelTones: Record<string, string> = { error: 'bg-danger/10 text-danger', warning: 'bg-warning/10 text-warning', info: 'bg-success/10 text-success' }
 const noLogs: LiveLogEntry[] = []
 const parsePage = (value: string | null) => Math.max(1, Number.parseInt(value || '1', 10) || 1)
 
@@ -114,12 +121,7 @@ export default function LogsPage() {
 
   return (
     <div className="min-w-0 space-y-4">
-      <header>
-        <h1 className="text-xl font-semibold tracking-tight">日志</h1>
-        <p className="mt-1 text-sm text-text-muted">查看实时内核日志与持久化历史日志</p>
-      </header>
-
-      <div className="flex flex-wrap items-center">
+      <PageHeader title="运行日志" description="查看实时内核事件与历史日志">
         <Tabs
           idBase="logs"
           value={tab}
@@ -129,38 +131,37 @@ export default function LogsPage() {
             { value: 'history', label: '历史日志' },
           ]}
         />
-      </div>
+      </PageHeader>
 
       <div role="tabpanel" id={`logs-panel-${tab}`} aria-labelledby={`logs-tab-${tab}`} className="space-y-4">
-        <div className="flex max-w-full overflow-x-auto">
-          <SegmentedControl
-            ariaLabel="日志级别"
-            value={level}
-            onChange={value => {
-              setLevel(value)
-              setTabPage(tab, 1)
-            }}
-            items={Object.entries(levels).map(([value, label]) => ({ value, label }))}
-          />
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <Input
+        <Card className="flex min-w-0 flex-wrap items-center gap-2 p-3">
+          <SearchInput
             name="log-search"
-            aria-label="搜索日志内容或来源"
-            placeholder="搜索日志内容或来源…"
-            className="w-full sm:w-auto sm:min-w-48 sm:flex-1"
+            aria-label="搜索日志"
+            placeholder="搜索日志内容…"
+            className="min-w-0 flex-1 xl:min-w-48"
             value={query}
             onChange={e => setQuery(e.target.value)}
           />
           {tab === 'live' ? (
-            <Button onClick={() => setLogsPaused(!logsPaused)}>{logsPaused ? '恢复日志' : '暂停日志'}</Button>
+            <Button onClick={() => setLogsPaused(!logsPaused)}>{logsPaused ? <Play size={14} aria-hidden /> : <Pause size={14} aria-hidden />}{logsPaused ? '恢复日志' : '暂停日志'}</Button>
           ) : (
-            <Button variant="danger" onClick={() => setConfirm(true)}>
+            <Button variant="danger-outline" onClick={() => setConfirm(true)}>
               清空历史日志
             </Button>
           )}
-        </div>
+          <div className="w-full xl:w-auto">
+            <SegmentedControl
+              ariaLabel="日志级别"
+              value={level}
+              onChange={value => {
+                setLevel(value)
+                setTabPage(tab, 1)
+              }}
+              items={levelItems}
+            />
+          </div>
+        </Card>
 
         {tab === 'live' && level === 'debug' && logPersistLevel !== 'debug' && (
           <div className="rounded-md border border-border bg-surface-muted px-3 py-2 text-sm text-text-muted">
@@ -187,52 +188,34 @@ export default function LogsPage() {
           </Card>
         ) : (
           <Card className="overflow-hidden">
-            {entries.map(entry => (
-              <div
-                key={tab === 'live' ? entry.clientKey : entry.id}
-                className="flex flex-col gap-1.5 border-b border-border p-3 text-xs last:border-0 sm:flex-row sm:items-start sm:justify-between"
-              >
-                <div className="flex min-w-0 shrink-0 items-center gap-2 sm:order-1">
-                  <span className="shrink-0 whitespace-nowrap font-mono tabular-nums text-text-muted">
+            <div aria-hidden className={`${logColumns} hidden border-b border-border-soft bg-inset px-3 py-2.5 text-xs font-medium text-text-muted sm:grid`}>
+              <span>时间</span><span>级别</span><span>日志内容</span>
+            </div>
+            <ul aria-label="日志条目" className="divide-y divide-border-soft">
+              {entries.map(entry => (
+                <li key={tab === 'live' ? entry.clientKey : entry.id} className={`${logColumns} grid px-3 py-1 text-xs hover:bg-surface-muted/45 focus-within:bg-surface-muted/45`}>
+                  <span className="col-start-1 row-start-1 self-center font-mono whitespace-nowrap text-text-muted">
                     {formatUnixTime(entry.ts)}
                   </span>
-                  <Badge
-                    className={
-                      entry.level === 'error'
-                        ? '!text-danger'
-                        : entry.level === 'warning'
-                          ? '!text-warning'
-                          : entry.level === 'info'
-                            ? '!text-success'
-                            : '!text-text-muted'
-                    }
-                  >
-                    {levels[entry.level as keyof typeof levels] ?? entry.level}
+                  <Badge className={`col-start-2 row-start-1 max-w-full justify-self-start self-center text-[11px] font-medium ${levelTones[entry.level.toLowerCase()] ?? ''}`}>
+                    <span className="truncate">{levels[entry.level.toLowerCase() as keyof typeof levels] ?? entry.level}</span>
                   </Badge>
+                  <code className="col-span-3 col-start-1 row-start-2 min-w-0 pb-2 font-mono leading-relaxed wrap-anywhere whitespace-pre-wrap sm:col-span-1 sm:col-start-3 sm:row-start-1 sm:py-1.5">
+                    {entry.payload}
+                  </code>
                   <Button
                     variant="ghost"
-                    size="sm"
-                    className="ml-auto sm:hidden"
+                    size="icon"
+                    className="col-start-3 row-start-1 size-8 min-h-8 min-w-8 text-text-muted sm:col-start-4"
                     aria-label="复制日志"
+                    title="复制日志"
                     onClick={() => void copyText(entry.payload).then(() => showSuccess('已复制')).catch(() => showError('复制失败'))}
                   >
-                    复制
+                    <Copy size={14} aria-hidden />
                   </Button>
-                </div>
-                <span className="min-w-0 flex-1 whitespace-pre-wrap break-all font-mono text-xs sm:order-2">
-                  {entry.payload}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="hidden shrink-0 sm:order-3 sm:inline-flex"
-                  aria-label="复制日志"
-                  onClick={() => void copyText(entry.payload).then(() => showSuccess('已复制')).catch(() => showError('复制失败'))}
-                >
-                  复制
-                </Button>
-              </div>
-            ))}
+                </li>
+              ))}
+            </ul>
           </Card>
         )}
 

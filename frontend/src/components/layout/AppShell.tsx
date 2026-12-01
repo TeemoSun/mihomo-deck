@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { LogOut, Moon, MoreHorizontal, Sun } from 'lucide-react'
+import { ArrowDown, ArrowUp, Link2, LogOut, Moon, MoreHorizontal, Sun } from 'lucide-react'
 import { api } from '../../api/client'
 import { cn } from '../../lib/cn'
 import { formatSpeed } from '../../lib/format'
@@ -27,7 +27,7 @@ function NavigationLink({ item, mobile = false, onClick }: { item: NavItem; mobi
     onClick={onClick}
     className={({ isActive }) => cn(
       mobile ? mobileLink : `flex items-center gap-3 rounded-md px-3 py-2 text-sm hover:bg-surface-muted ${navFocus}`,
-      isActive ? 'bg-surface-muted font-medium text-accent' : 'text-text-muted',
+      isActive ? 'bg-accent-soft font-semibold text-accent' : 'text-text-muted hover:text-text',
     )}
   >
     <Icon size={mobile ? 19 : 17} aria-hidden />
@@ -65,7 +65,7 @@ function LiveStatus() {
 
 function SidebarStatusCard() {
   const version = useLiveStore(state => state.status?.version)
-  return <div className="space-y-1.5 rounded-md border border-border p-3">
+  return <div className="space-y-2 border-t border-border-soft px-1 pt-3">
     <LiveStatus />
     <div className="text-xs text-text-muted">{version || '版本未知'}</div>
   </div>
@@ -75,10 +75,10 @@ function HeaderLiveMetrics() {
   const upload = useLiveStore(state => state.traffic.up)
   const download = useLiveStore(state => state.traffic.down)
   const connectionCount = useLiveStore(state => state.connections.length)
-  return <div className="flex flex-wrap justify-end gap-x-3 gap-y-1 text-xs whitespace-nowrap text-text-muted">
-    <span><span className="sr-only">上传 </span><span aria-hidden>↑ </span>{formatSpeed(upload)}</span>
-    <span><span className="sr-only">下载 </span><span aria-hidden>↓ </span>{formatSpeed(download)}</span>
-    <span className="hidden md:inline">连接 {connectionCount}</span>
+  return <div className="flex flex-wrap justify-end gap-x-3 gap-y-1 text-xs whitespace-nowrap text-text-muted sm:gap-x-5">
+    <span className="inline-flex items-center gap-1"><span className="sr-only">上传 </span><ArrowUp size={13} className="text-[var(--chart-upload)]" aria-hidden />{formatSpeed(upload)}</span>
+    <span className="inline-flex items-center gap-1"><span className="sr-only">下载 </span><ArrowDown size={13} className="text-[var(--chart-download)]" aria-hidden />{formatSpeed(download)}</span>
+    <span className="hidden items-center gap-1 border-l border-border-soft pl-4 md:inline-flex"><Link2 size={13} aria-hidden />连接 {connectionCount}</span>
   </div>
 }
 
@@ -142,9 +142,9 @@ export default function AppShell() {
     <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:text-accent focus:outline-2">
       跳转到主内容
     </a>
-    <aside className="fixed inset-y-0 left-0 hidden w-[220px] flex-col border-r border-border bg-surface p-4 md:flex">
-      <div className="mb-8 flex items-center gap-2 px-2 text-sm font-bold tracking-wide" translate="no">
-        <span className="grid size-7 place-items-center rounded bg-[#4f46e5] text-white" aria-hidden>M</span> MIHOMO DECK
+    <aside className="fixed inset-y-0 left-0 hidden w-[220px] flex-col overflow-y-auto border-r border-border-soft bg-surface p-4 md:flex">
+      <div className="mb-7 flex items-center gap-2.5 px-1 pt-1 text-sm font-bold tracking-wide" translate="no">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-indigo-600 text-white" aria-hidden>M</span> MIHOMO DECK
       </div>
       <nav aria-label="主导航" className="space-y-1">
         {navigation.map(item => <NavigationLink key={item.path} item={item} />)}
@@ -155,21 +155,23 @@ export default function AppShell() {
       </div>
     </aside>
     <div className="md:pl-[220px]">
-      <header className="sticky top-0 z-20 border-b border-border bg-surface/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur md:px-7">
-        <div className="flex min-h-14 items-center justify-between gap-2 py-1">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="font-semibold text-text md:text-sm">{title}</span>
-            <HeaderMode />
+      <header className="sticky top-0 z-20 border-b border-border-soft bg-canvas/95 pt-[env(safe-area-inset-top)] backdrop-blur">
+        <div className="workspace-content">
+          <div className="flex min-h-13 items-center justify-between gap-2 py-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="text-sm font-medium text-text md:text-text-muted">{title}</span>
+              <HeaderMode />
+            </div>
+            <HeaderLiveMetrics />
           </div>
-          <HeaderLiveMetrics />
+          <div className="pb-2 md:hidden"><LiveStatus /></div>
         </div>
-        <div className="pb-2 md:hidden"><LiveStatus /></div>
       </header>
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-[1600px] p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:p-7">
+      <main id="main-content" tabIndex={-1} className="workspace-content min-w-0 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:py-7">
         <Outlet />
       </main>
     </div>
-    <nav aria-label="移动端导航" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
+    <nav aria-label="移动端导航" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 gap-1 border-t border-border-soft bg-surface px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden">
       {mobileItems.map(item => <NavigationLink key={item.path} item={item} mobile />)}
       <button type="button" aria-expanded={more} aria-haspopup="dialog" onClick={() => setMore(true)}
         className={cn(mobileLink, 'cursor-pointer', page?.mobile === false ? 'text-accent' : 'text-text-muted')}>

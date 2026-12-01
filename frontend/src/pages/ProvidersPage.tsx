@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Activity, ChartNoAxesCombined, ChevronRight, RefreshCw } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
-import { Badge, Button, Card, EmptyState, Input, Meter, Modal, Skeleton, Tabs } from '../components/ui'
+import { Badge, Button, Card, EmptyState, Meter, Modal, PageHeader, SearchInput, Skeleton, Tabs } from '../components/ui'
 import { useHistoryDialog } from '../hooks/useHistoryDialog'
 import { formatBytes, formatRelative, formatUnixTime } from '../lib/format'
 import { useToastStore } from '../stores/useToastStore'
@@ -115,12 +116,7 @@ export default function ProvidersPage() {
 
   return (
     <div className="min-w-0 space-y-4">
-      <header>
-        <h1 className="text-xl font-semibold tracking-tight">订阅与规则</h1>
-        <p className="mt-1 text-sm text-text-muted">管理代理订阅、规则集与路由规则</p>
-      </header>
-
-      <div className="flex flex-wrap items-center">
+      <PageHeader title="订阅与规则" description="查看订阅用量、规则集与路由规则">
         <Tabs
           idBase="providers"
           value={tab}
@@ -131,7 +127,7 @@ export default function ProvidersPage() {
             { value: 'rules', label: '路由规则' },
           ]}
         />
-      </div>
+      </PageHeader>
 
       <div role="tabpanel" id={`providers-panel-${tab}`} aria-labelledby={`providers-tab-${tab}`} className="space-y-4">
         {state.loading ? (
@@ -152,56 +148,63 @@ export default function ProvidersPage() {
         ) : (
           <>
             {tab === 'proxy' && (
-              <div className="grid gap-3 lg:grid-cols-2">
+              <div className="grid items-start gap-4 lg:grid-cols-2">
                 {providers.map(p => {
                   const info = p.subscriptionInfo
                   const used = info ? info.Upload + info.Download : 0
+                  const nodes = p.proxies ?? []
+                  const available = nodes.filter(node => node.alive).length
                   return (
-                    <Card key={p.name} className="min-w-0 space-y-3 p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h2 className="min-w-0 break-all font-semibold">{p.name}</h2>
-                        <Badge>{p.vehicleType || p.type}</Badge>
+                    <Card key={p.name} className="min-w-0 overflow-hidden">
+                      <div className="space-y-4 p-4 sm:p-5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h2 className="break-all text-lg font-semibold" translate="no">{p.name}</h2>
+                            <p className="mt-1 text-xs text-text-muted">更新于 {p.updatedAt ? new Date(p.updatedAt).toLocaleString('zh-CN') : '未知时间'}</p>
+                          </div>
+                          <Badge className="shrink-0">{p.vehicleType || p.type}</Badge>
+                        </div>
+                        {info && (
+                          <div className="space-y-3 rounded-lg bg-inset p-3 sm:p-4">
+                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                              <span className="text-xl font-semibold tracking-tight">{formatBytes(used)}</span>
+                              <span className="text-xs text-text-muted">已用 / {info.Total ? formatBytes(info.Total) : '总量未知'}</span>
+                            </div>
+                            <Meter label="订阅流量用量" value={used} max={info.Total} unknown={!info.Total} />
+                            <p className="text-xs text-text-muted">到期 {info.Expire ? formatRelative(info.Expire) : '未知'}</p>
+                          </div>
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            variant="secondary"
+                            loading={busy.includes(`update:${p.name}`)}
+                            onClick={() => action(`update:${p.name}`, () => api.updateProvider(p.name))}
+                          >
+                            <RefreshCw size={14} aria-hidden />更新订阅
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            loading={busy.includes(`health:${p.name}`)}
+                            onClick={() => action(`health:${p.name}`, () => api.healthProvider(p.name))}
+                          >
+                            <Activity size={14} aria-hidden />健康检查
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            onClick={() => openHistory(p.name, signal => api.providerHistory(p.name, signal), '加载历史趋势失败')}
+                          >
+                            <ChartNoAxesCombined size={14} aria-hidden />历史趋势
+                          </Button>
+                        </div>
                       </div>
-                      <p className="text-xs text-text-muted">
-                        更新：{p.updatedAt ? new Date(p.updatedAt).toLocaleString('zh-CN') : '未知'} · 可用{' '}
-                        {(p.proxies || []).filter(n => n.alive).length} / {(p.proxies || []).length}
-                      </p>
-                      {info && (
-                        <>
-                          <Meter label="订阅流量用量" value={used} max={info.Total} unknown={!info.Total} />
-                          <p className="text-xs text-text-muted tabular-nums">
-                            已用 {formatBytes(used)} / 总计 {info.Total ? formatBytes(info.Total) : '未知'} · 到期{' '}
-                            {info.Expire ? formatRelative(info.Expire) : '未知'}
-                          </p>
-                        </>
-                      )}
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          variant="secondary"
-                          loading={busy.includes(`update:${p.name}`)}
-                          onClick={() => action(`update:${p.name}`, () => api.updateProvider(p.name))}
-                        >
-                          更新订阅
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          loading={busy.includes(`health:${p.name}`)}
-                          onClick={() => action(`health:${p.name}`, () => api.healthProvider(p.name))}
-                        >
-                          健康检查
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          onClick={() => openHistory(p.name, signal => api.providerHistory(p.name, signal), '加载历史趋势失败')}
-                        >
-                          历史趋势
-                        </Button>
-                      </div>
-                      <details>
-                        <summary className="cursor-pointer text-sm text-text-muted">节点列表</summary>
-                        <div className="mt-2 flex flex-wrap gap-1">
-                          {(p.proxies || []).map(n => (
-                            <Badge key={n.name}>
+                      <details className="group border-t border-border-soft bg-inset/60">
+                        <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 text-sm text-text-muted hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-5 [&::-webkit-details-marker]:hidden">
+                          <span className="flex items-center gap-1.5"><ChevronRight size={15} aria-hidden className="group-open:rotate-90" />节点列表</span>
+                          <span className="text-xs tabular-nums"><strong className={`font-semibold ${available ? 'text-success' : ''}`}>{available}</strong> / {nodes.length} 可用</span>
+                        </summary>
+                        <div className="flex flex-wrap gap-1 px-4 pb-4 sm:px-5">
+                          {nodes.map(n => (
+                            <Badge key={n.name} className="break-all">
                               {n.name} · {n.alive ? '可用' : '未知或不可用'}
                             </Badge>
                           ))}
@@ -221,7 +224,7 @@ export default function ProvidersPage() {
             {tab === 'providers' && (
               <div className="grid gap-3 lg:grid-cols-2">
                 {ruleProviders.map(p => (
-                  <Card key={p.name} className="min-w-0 space-y-3 p-4">
+                  <Card key={p.name} className="min-w-0 space-y-3 p-4 sm:p-5">
                     <div className="flex justify-between gap-2">
                       <h2 className="min-w-0 break-all font-semibold">{p.name}</h2>
                       <Badge className="shrink-0">{p.behavior}</Badge>
@@ -249,7 +252,7 @@ export default function ProvidersPage() {
 
             {tab === 'rules' && (
               <>
-                <Input
+                <SearchInput
                   name="rule-search"
                   aria-label="搜索规则"
                   placeholder="搜索规则类型、目标或策略…"
@@ -261,7 +264,7 @@ export default function ProvidersPage() {
                   <>
                     <Card className="overflow-hidden">
                       {filteredRules.slice((page - 1) * 100, page * 100).map(({ r, i }) => (
-                        <div key={i} className="border-b border-border p-3 text-sm last:border-0">
+                        <div key={i} className="border-b border-border-soft p-3 text-sm last:border-0 hover:bg-surface-muted/45">
                           <div className="grid gap-1 lg:grid-cols-[4rem_9rem_minmax(0,1fr)_9.5rem_auto] lg:items-center lg:gap-3">
                             <span className="font-mono text-text-muted tabular-nums">#{i + 1}</span>
                             <span>{r.type}</span>

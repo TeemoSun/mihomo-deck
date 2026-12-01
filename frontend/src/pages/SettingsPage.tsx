@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useState } from 'react'
 import { useBlocker } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
-import { Badge, Button, Card, ConfirmDialog, Field, Input, Modal, Select, Switch } from '../components/ui'
+import { Badge, Button, Card, ConfirmDialog, Field, Input, Modal, PageHeader, Select, Switch } from '../components/ui'
 import { formatBytes } from '../lib/format'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useLiveStore } from '../stores/useLiveStore'
@@ -78,6 +78,15 @@ type ConfirmState =
   | { kind: 'config'; changes: Partial<MihomoConfig> }
   | { kind: 'reload' | 'restart' | 'connections' | 'logs' | 'prune' }
 
+const confirmationCopy = {
+  config: { title: '应用内核配置', action: '应用配置', description: '配置变更可能影响当前连接。' },
+  reload: { title: '重载配置', action: '重载配置', description: '内核将重新读取配置文件，当前连接可能受影响。' },
+  restart: { title: '重启内核', action: '重启内核', description: '重启期间，代理服务和实时数据会短暂停止。' },
+  connections: { title: '清空历史连接', action: '清空连接', description: '此操作将永久删除已记录的历史连接。' },
+  logs: { title: '清空历史日志', action: '清空日志', description: '此操作将永久删除已保存的历史日志。' },
+  prune: { title: '立即清理过期数据', action: '立即清理', description: '此操作将根据当前保留天数永久删除过期历史数据。' },
+} satisfies Record<ConfirmState['kind'], { title: string; action: string; description: string }>
+
 export default function SettingsPage() {
   const [original, setOriginal] = useState<MihomoConfig | null>(null)
   const [meta, setMeta] = useState<MihomoConfigMeta | null>(null)
@@ -98,6 +107,7 @@ export default function SettingsPage() {
   const [draftEdits, setDraftEdits] = useState<Partial<Draft>>({})
   const [savingDraft, setSavingDraft] = useState(false)
   const [busyAction, setBusyAction] = useState<string | null>(null)
+  const confirmation = confirm ? confirmationCopy[confirm.kind] : null
 
   const prefs = usePrefsStore(s => s.prefs)
   const savePrefs = usePrefsStore(s => s.savePrefs)
@@ -343,13 +353,10 @@ export default function SettingsPage() {
 
   return (
     <div className="min-w-0 space-y-5">
-      <header>
-        <h1 className="text-xl font-semibold tracking-tight">设置</h1>
-        <p className="mt-1 text-sm text-text-muted">配置内核运行参数、诊断工具与控制台偏好</p>
-      </header>
+      <PageHeader title="内核设置" description="配置 Mihomo、管理控制台偏好与历史数据" />
 
-      <Card className="space-y-4 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <Card className="space-y-5 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-soft pb-3">
           <h2 className="font-semibold">Mihomo 内核参数</h2>
           <div className="flex flex-wrap items-center gap-2">
             {meta && (
@@ -392,8 +399,8 @@ export default function SettingsPage() {
           </div>
         )}
         {config && (
-          <fieldset disabled={savingConfig} className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <fieldset disabled={savingConfig} className="min-w-0 space-y-5">
+            <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
               {fields.map(([key, label, options]) => {
                 const reloadOnly = reloadRequiredSet.has(key)
                 const fieldDisabled = reloadOnly && !managedWritable
@@ -441,7 +448,7 @@ export default function SettingsPage() {
               })}
             </div>
 
-            <div className="flex flex-wrap gap-4">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg bg-inset px-3 py-2">
               {switches.map(([key, label]) => {
                 const reloadOnly = reloadRequiredSet.has(key)
                 const switchDisabled = reloadOnly && !managedWritable
@@ -466,49 +473,51 @@ export default function SettingsPage() {
               })}
             </div>
 
-            <h3 className="font-medium">TUN</h3>
-            <div className="flex flex-wrap gap-4">
-              {([
-                ['enable', '启用 TUN'],
-                ['auto-route', '自动路由'],
-                ['auto-detect-interface', '自动检测接口'],
-              ] as const).map(([key, label]) => (
-                <Switch key={key} label={label} checked={Boolean(tun[key])} onChange={v => changeTun(key, v)} />
-              ))}
-            </div>
+            <section aria-labelledby="tun-heading" className="space-y-3 rounded-lg border border-border-soft bg-inset p-3 sm:p-4">
+              <h3 id="tun-heading" className="text-sm font-semibold">TUN</h3>
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
+                {([
+                  ['enable', '启用 TUN'],
+                  ['auto-route', '自动路由'],
+                  ['auto-detect-interface', '自动检测接口'],
+                ] as const).map(([key, label]) => (
+                  <Switch key={key} label={label} checked={Boolean(tun[key])} onChange={v => changeTun(key, v)} />
+                ))}
+              </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              {([
-                ['stack', '协议栈', ['system', 'gvisor', 'mixed']],
-                ['dns-mode', 'DNS 模式', ['normal', 'fake-ip', 'redir-host']],
-              ] as [string, string, string[]][]).map(([key, label, opts]) => (
-                <Field key={key} id={`tun-${key}`} label={label}>
-                  <Select className="w-full" value={String(tun[key] ?? '')} onChange={e => changeTun(key, e.target.value)}>
-                    {opts.map(v => (
-                      <option key={v} value={v}>
-                        {labels[v] ?? v}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-              ))}
-            </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {([
+                  ['stack', '协议栈', ['system', 'gvisor', 'mixed']],
+                  ['dns-mode', 'DNS 模式', ['normal', 'fake-ip', 'redir-host']],
+                ] as [string, string, string[]][]).map(([key, label, opts]) => (
+                  <Field key={key} id={`tun-${key}`} label={label}>
+                    <Select className="w-full" value={String(tun[key] ?? '')} onChange={e => changeTun(key, e.target.value)}>
+                      {opts.map(v => (
+                        <option key={v} value={v}>
+                          {labels[v] ?? v}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                ))}
+              </div>
+            </section>
 
-            <Button variant="primary" loading={savingConfig} onClick={applyConfig}>
-              应用内核配置
-            </Button>
+            <div className="flex justify-end border-t border-border-soft pt-4">
+              <Button variant="primary" loading={savingConfig} onClick={applyConfig}>应用内核配置</Button>
+            </div>
           </fieldset>
         )}
       </Card>
 
-      <Card className="space-y-3 p-4">
-        <h2 className="font-semibold">诊断与维护工具</h2>
+      <Card className="space-y-3 p-4 sm:p-5">
+        <h2 className="border-b border-border-soft pb-3 font-semibold">诊断与维护</h2>
         <div className="flex flex-wrap gap-2">
           <Input
             name="dns-domain"
             aria-label="查询域名"
             className="w-full sm:w-auto sm:min-w-40 sm:flex-1"
-            placeholder="查询域名"
+            placeholder="输入域名…"
             value={domain}
             onChange={e => setDomain(e.target.value)}
           />
@@ -526,8 +535,8 @@ export default function SettingsPage() {
             查询
           </Button>
         </div>
-        {dnsResult && <pre className="overflow-auto whitespace-pre-wrap break-all font-mono text-xs">{dnsResult}</pre>}
-        <div className="flex flex-wrap gap-2">
+        {dnsResult && <pre className="max-h-72 overflow-auto rounded-lg bg-inset p-3 font-mono text-xs break-all whitespace-pre-wrap">{dnsResult}</pre>}
+        <div className="flex flex-wrap gap-2 border-t border-border-soft pt-3">
           <Button variant="secondary" loading={busyAction === 'fakeip'} onClick={() => runAction('fakeip', api.flushFakeIP)}>
             清理 FakeIP 缓存
           </Button>
@@ -537,23 +546,23 @@ export default function SettingsPage() {
           <Button variant="secondary" loading={busyAction === 'geo'} onClick={() => runAction('geo', api.updateGeo)}>
             更新 Geo 数据库
           </Button>
-          <Button variant="danger" loading={busyAction === 'reload'} onClick={() => setConfirm({ kind: 'reload' })}>
+          <Button variant="danger-outline" loading={busyAction === 'reload'} onClick={() => setConfirm({ kind: 'reload' })}>
             重载配置
           </Button>
-          <Button variant="danger" loading={busyAction === 'restart'} onClick={() => setConfirm({ kind: 'restart' })}>
+          <Button variant="danger-outline" loading={busyAction === 'restart'} onClick={() => setConfirm({ kind: 'restart' })}>
             重启内核
           </Button>
         </div>
       </Card>
 
-      <Card className="space-y-4 p-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-semibold">持久化与控制台偏好</h2>
+      <Card className="space-y-5 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-soft pb-3">
+          <h2 className="font-semibold">控制台与记录偏好</h2>
           {prefsDirty && <Badge>有未保存更改</Badge>}
         </div>
         {prefs && (
           <>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
               {([
                 ['theme', '主题', ['system', 'light', 'dark']],
                 ['proxySort', '节点排序', ['default', 'delay', 'name']],
@@ -593,7 +602,7 @@ export default function SettingsPage() {
               ))}
             </div>
 
-            <div className="flex flex-wrap gap-4">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg bg-inset px-3 py-2">
               <Switch
                 label="隐藏信息伪节点"
                 checked={prefs.hideInfoNodes}
@@ -611,6 +620,8 @@ export default function SettingsPage() {
                 <Field id="pref-infoNodePattern" label="信息节点匹配表达式" error={draftErrors.infoNodePattern}>
                   <Input
                     name="pref-infoNodePattern"
+                    className="w-full font-mono"
+                    spellCheck={false}
                     disabled={savingDraft}
                     value={draft.infoNodePattern}
                     onChange={e => editDraft('infoNodePattern', e.target.value)}
@@ -626,58 +637,61 @@ export default function SettingsPage() {
               </Button>
             </div>
 
-            <Button variant="primary" loading={savingDraft} disabled={!prefsDirty} onClick={saveDraft}>
-              保存参数
-            </Button>
+            <div className="flex justify-end border-t border-border-soft pt-4">
+              <Button variant="primary" loading={savingDraft} disabled={!prefsDirty} onClick={saveDraft}>保存参数</Button>
+            </div>
           </>
         )}
+      </Card>
 
-        {stats && (
-          <p className="text-sm text-text-muted tabular-nums">
-            数据库占用 {formatBytes(stats.fileSizeBytes)} · 流量采样 {stats.trafficSamples} · 小时汇总{' '}
-            {stats.trafficHourly} · 连接 {stats.connectionHistory} · 日志 {stats.logEntries} · 测速{' '}
-            {stats.delayHistory} · 订阅快照 {stats.providerSnapshots}
+      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Card className="min-w-0 space-y-3 p-4 sm:p-5">
+          <h2 className="border-b border-border-soft pb-3 font-semibold">历史数据</h2>
+          {stats && (
+            <dl className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+              {([
+                ['数据库占用', formatBytes(stats.fileSizeBytes)], ['流量采样', stats.trafficSamples],
+                ['小时汇总', stats.trafficHourly], ['历史连接', stats.connectionHistory],
+                ['日志', stats.logEntries], ['测速', stats.delayHistory], ['订阅快照', stats.providerSnapshots],
+              ] as const).map(([label, value]) => <div key={label} className="min-w-0 rounded-md bg-inset px-2.5 py-2">
+                <dt className="text-xs text-text-muted">{label}</dt><dd className="mt-1 text-sm font-medium tabular-nums">{value}</dd>
+              </div>)}
+            </dl>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <Button variant="danger-outline" loading={busyAction === 'prune'} onClick={() => setConfirm({ kind: 'prune' })}>
+              立即清理过期数据
+            </Button>
+            <Button variant="danger-outline" loading={busyAction === 'connections'} onClick={() => setConfirm({ kind: 'connections' })}>
+              清空历史连接
+            </Button>
+            <Button variant="danger-outline" loading={busyAction === 'logs'} onClick={() => setConfirm({ kind: 'logs' })}>
+              清空历史日志
+            </Button>
+          </div>
+        </Card>
+
+        <Card className="min-w-0 space-y-3 p-4 sm:p-5">
+          <h2 className="border-b border-border-soft pb-3 font-semibold">账户与安全</h2>
+          <p className="text-sm text-text-muted">
+            用户：{username} · 上游：{status?.connected ? '已连接' : '未连接'} · 版本：{status?.version || '未知'}
           </p>
-        )}
-
-        <div className="flex flex-wrap gap-2">
-          <Button variant="danger" loading={busyAction === 'prune'} onClick={() => setConfirm({ kind: 'prune' })}>
-            立即清理过期数据
-          </Button>
-          <Button variant="danger" loading={busyAction === 'connections'} onClick={() => setConfirm({ kind: 'connections' })}>
-            清空历史连接
-          </Button>
-          <Button variant="danger" loading={busyAction === 'logs'} onClick={() => setConfirm({ kind: 'logs' })}>
-            清空历史日志
-          </Button>
-        </div>
-      </Card>
-
-      <Card className="space-y-3 p-4">
-        <h2 className="font-semibold">账户与安全</h2>
-        <p className="text-sm text-text-muted">
-          用户：{username} · 上游：{status?.connected ? '已连接' : '未连接'} · 版本：{status?.version || '未知'}
-        </p>
-        <p className="text-sm text-text-muted">
-          修改管理员账号或密码请更新 .env 中的 AUTH_USERNAME 和 AUTH_PASSWORD，并执行{' '}
-          <code className="rounded bg-surface-muted px-1 py-0.5 font-mono text-xs">docker compose up -d mihomo-deck</code>{' '}
-          重建容器
-        </p>
-        <Button onClick={() => void logout()}>退出登录</Button>
-      </Card>
+          <p className="text-sm text-text-muted">
+            修改管理员账号或密码请更新 .env 中的 AUTH_USERNAME 和 AUTH_PASSWORD，并执行{' '}
+            <code className="rounded bg-surface-muted px-1 py-0.5 font-mono text-xs">docker compose up -d mihomo-deck</code>{' '}
+            重建容器
+          </p>
+          <Button onClick={() => void logout()}>退出登录</Button>
+        </Card>
+      </div>
 
       <ConfirmDialog
         open={!!confirm}
         onClose={() => setConfirm(null)}
-        title={
-          confirm?.kind === 'prune'
-            ? '立即清理过期数据'
-            : confirm?.kind === 'config'
-              ? '应用内核配置'
-              : '确认操作'
-        }
+        title={confirmation?.title ?? ''}
         danger
-        confirmLabel={confirm?.kind === 'prune' ? '立即清理' : undefined}
+        confirmLabel={confirmation?.action}
         onConfirm={() => {
           const current = confirm
           if (!current) return
@@ -706,7 +720,7 @@ export default function SettingsPage() {
           if (current.kind === 'logs') runAction('logs', api.clearLogs, refreshStats)
         }}
       >
-        此操作可能影响连接或删除历史数据，确定继续吗？
+        {confirmation?.description}
       </ConfirmDialog>
 
       <ConfirmDialog
