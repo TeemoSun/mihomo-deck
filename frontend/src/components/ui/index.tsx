@@ -21,7 +21,7 @@ const buttonVariants = {
   ghost: 'border-transparent text-text-muted hover:bg-surface-muted hover:text-text active:bg-inset',
   'danger-quiet': 'border-transparent text-danger hover:bg-danger/10 active:bg-danger/15',
   'danger-outline': 'border-danger/40 bg-transparent text-danger hover:bg-danger/10 active:bg-danger/15',
-  danger: 'border-danger bg-danger text-white hover:opacity-90 active:opacity-100 dark:text-[#101114]',
+  danger: 'border-danger bg-danger text-white hover:opacity-90 active:opacity-100 dark:text-canvas',
 }
 
 const buttonSizes = {
