@@ -43,8 +43,8 @@ const LiveMetricsGrid = memo(function LiveMetricsGrid({ overview }: { overview: 
   ]
   return <Card className="overflow-hidden">
     <dl className="grid min-w-0 grid-cols-2 gap-px bg-border-soft lg:grid-cols-4">
-      {metrics.map(({ label, value, detail, icon: Icon, tone }) => <div key={label} className={`min-w-0 px-3.5 py-2.5 sm:px-5 sm:py-3.5 ${Icon ? 'bg-surface' : 'bg-inset'}`}>
-        <dt className="flex items-center gap-2 text-xs font-medium text-text-muted">{Icon && <Icon size={15} aria-hidden className="shrink-0 text-accent" />}{label}</dt>
+      {metrics.map(({ label, value, detail, icon: Icon, tone }) => <div key={label} className="min-w-0 bg-surface px-3.5 py-2.5 sm:px-5 sm:py-3.5">
+        <dt className="flex items-center gap-2 text-xs font-medium text-text-muted">{Icon && <Icon size={15} aria-hidden className="shrink-0 text-text-muted" />}{label}</dt>
         <dd className={`mt-1.5 text-lg leading-tight font-semibold tracking-tight tabular-nums sm:text-2xl ${tone ?? ''}`}>{value}</dd>
         {detail && <dd className="mt-1.5 text-xs text-text-muted">{detail}</dd>}
       </div>)}
@@ -111,7 +111,17 @@ export default function OverviewPage() {
   return <div className="min-w-0 space-y-4 sm:space-y-6">
     <PageHeader title="概览" description="核心运行状态、流量趋势与订阅用量" />
 
-    <LiveMetricsGrid overview={data} />
+    {data === null
+      ? <Card className="overflow-hidden" aria-hidden>
+        <dl className="grid min-w-0 grid-cols-2 gap-px bg-border-soft lg:grid-cols-4">
+          {[0, 1, 2, 3, 4, 5, 6, 7].map(i => <div key={i} className="min-w-0 bg-surface px-3.5 py-2.5 sm:px-5 sm:py-3.5">
+            <Skeleton className="h-3 w-16" />
+            <Skeleton className="mt-2.5 h-6 w-24" />
+            <Skeleton className="mt-2 h-3 w-20" />
+          </div>)}
+        </dl>
+      </Card>
+      : <LiveMetricsGrid overview={data} />}
 
     <Card className="min-w-0 overflow-hidden">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-border-soft px-4 py-3 sm:px-5">
@@ -140,7 +150,7 @@ export default function OverviewPage() {
         const info = provider.subscriptionInfo!
         const used = info.Upload + info.Download
         return <Card key={provider.name} className="min-w-0 space-y-3 p-4 sm:p-5">
-          <div className="flex min-w-0 items-center justify-between gap-2"><button type="button" className="min-w-0 truncate rounded-sm text-left font-medium hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" onClick={() => openHistory(provider.name, signal => api.providerHistory(provider.name, signal), '加载订阅趋势失败')}>{provider.name}</button><Button className="shrink-0" onClick={() => void api.updateProvider(provider.name).then(() => { showSuccess('订阅已更新'); reload() }).catch(() => showError('更新订阅失败'))}>更新</Button></div>
+          <div className="flex min-w-0 items-center justify-between gap-2"><button type="button" className="min-w-0 truncate rounded-control text-left font-medium hover:text-accent focus-visible:outline-2 focus-visible:outline-accent" onClick={() => openHistory(provider.name, signal => api.providerHistory(provider.name, signal), '加载订阅趋势失败')}>{provider.name}</button><Button className="shrink-0" onClick={() => void api.updateProvider(provider.name).then(() => { showSuccess('订阅已更新'); reload() }).catch(() => showError('更新订阅失败'))}>更新</Button></div>
           <Meter value={used} max={info.Total} label="订阅流量用量" unknown={!info.Total} />
           <p className="break-words text-xs text-text-muted">已用 {formatBytes(used)} / 总计 {info.Total ? formatBytes(info.Total) : '未知'} · 剩余 {info.Total ? formatBytes(Math.max(0, info.Total - used)) : '未知'} · 到期 {info.Expire ? formatRelative(info.Expire) : '未知'}</p>
         </Card>
@@ -152,12 +162,12 @@ export default function OverviewPage() {
     </div></section>
 
     <Modal open={history !== null} onClose={closeHistory} title={`${history?.name ?? ''} · 订阅趋势`}>
-      <Suspense fallback={<div className="h-52"><Skeleton className="h-full w-full" /></div>}><TrendChart items={history?.items ?? []} xKey="capturedAt" formatX={value => new Date(Number(value) * 1000).toLocaleString('zh-CN')} series={[{ key: 'downloadBytes', name: '下载', color: '#10b981', kind: 'area' }, { key: 'uploadBytes', name: '上传', color: '#6366f1', kind: 'area' }]} formatY={formatBytes} loading={history?.loading} error={history?.error} onRetry={retry} /></Suspense>
+      <Suspense fallback={<div className="h-52"><Skeleton className="h-full w-full" /></div>}><TrendChart items={history?.items ?? []} xKey="capturedAt" formatX={value => new Date(Number(value) * 1000).toLocaleString('zh-CN')} series={[{ key: 'downloadBytes', name: '下载', color: 'var(--chart-download)', kind: 'area' }, { key: 'uploadBytes', name: '上传', color: 'var(--chart-upload)', kind: 'area' }]} formatY={formatBytes} loading={history?.loading} error={history?.error} onRetry={retry} /></Suspense>
     </Modal>
   </div>
 }
 
 function MemoryTrend({ range, points, loading, error, onRetry }: { range: Range; points: ChartPoint[]; loading: boolean; error: string | null; onRetry: () => void }) {
   const samples = useLiveStore(state => state.samples)
-  return <TrendChart items={range === 'live' ? samples : points} xKey="ts" formatX={value => new Date(Number(value) * 1000).toLocaleString('zh-CN')} series={[{ key: 'memInuse', name: '内存占用', color: '#f59e0b' }]} formatY={formatBytes} loading={loading} error={error} onRetry={onRetry} height={256} />
+  return <TrendChart items={range === 'live' ? samples : points} xKey="ts" formatX={value => new Date(Number(value) * 1000).toLocaleString('zh-CN')} series={[{ key: 'memInuse', name: '内存占用', color: 'var(--text-muted)' }]} formatY={formatBytes} loading={loading} error={error} onRetry={onRetry} height={256} />
 }
