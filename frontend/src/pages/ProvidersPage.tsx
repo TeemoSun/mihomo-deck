@@ -308,8 +308,8 @@ export default function ProvidersPage() {
             xKey="capturedAt"
             formatX={v => new Date(Number(v) * 1000).toLocaleDateString('zh-CN')}
             series={[
-              { key: 'downloadBytes', name: '下载', color: '#10b981', kind: 'area' },
-              { key: 'uploadBytes', name: '上传', color: '#6366f1', kind: 'area' },
+              { key: 'downloadBytes', name: '下载', color: 'var(--chart-download)', kind: 'area' },
+              { key: 'uploadBytes', name: '上传', color: 'var(--chart-upload)', kind: 'area' },
             ]}
             formatY={formatBytes}
             loading={history?.loading}

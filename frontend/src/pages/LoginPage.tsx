@@ -28,7 +28,7 @@ export default function LoginPage() {
   return <main className="flex min-h-screen items-center justify-center bg-canvas p-5 text-text">
     <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-xl border border-border bg-surface p-8 shadow-sm">
       <div className="mb-7">
-        <div aria-hidden className="mb-4 grid h-9 w-9 place-items-center rounded-lg bg-indigo-600 font-bold text-white">M</div>
+        <div aria-hidden className="mb-4 grid h-9 w-9 place-items-center rounded-lg bg-accent font-bold text-accent-contrast">M</div>
         <h1 className="text-xl font-semibold tracking-tight">登录 Mihomo Deck</h1>
         <p className="mt-1 text-sm text-text-muted">输入管理员账号以继续</p>
       </div>
