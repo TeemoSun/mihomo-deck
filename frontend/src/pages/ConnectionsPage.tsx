@@ -327,7 +327,7 @@ export default function ConnectionsPage() {
                     <div>
                       <button
                         type="button"
-                        className="mt-0.5 block break-all rounded-sm text-left font-medium text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        className="mt-0.5 block break-all rounded-control text-left font-medium text-accent focus-visible:outline-2 focus-visible:outline-accent"
                         onClick={() => setSelected(c)}
                       >
                         {f.host || f.dst}
