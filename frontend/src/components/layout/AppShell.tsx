@@ -15,8 +15,8 @@ type NavItem = (typeof navigation)[number]
 const mobileItems = navigation.filter(item => item.mobile)
 const moreItems = navigation.filter(item => !item.mobile)
 const modeLabels: Record<string, string> = { rule: '规则', global: '全局', direct: '直连' }
-const navFocus = 'focus-visible:outline-2 focus-visible:outline-indigo-500 focus-visible:-outline-offset-2'
-const mobileLink = `flex min-h-11 flex-col items-center justify-center gap-1 rounded-md px-1 py-2 text-xs hover:bg-surface-muted ${navFocus}`
+const navFocus = 'focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2'
+const mobileLink = `flex min-h-11 touch-manipulation flex-col items-center justify-center gap-1 rounded-md px-1 py-2 text-xs hover:bg-surface-muted ${navFocus}`
 
 function NavigationLink({ item, mobile = false, onClick }: { item: NavItem; mobile?: boolean; onClick?: () => void }) {
   const Icon = item.icon
@@ -39,7 +39,7 @@ function StatusDot({ tone }: { tone: 'online' | 'waiting' | 'offline' }) {
   return <span aria-hidden className={cn('size-2 shrink-0 rounded-full', {
     online: 'bg-success',
     waiting: 'bg-warning',
-    offline: 'bg-zinc-500',
+    offline: 'bg-text-muted/60',
   }[tone])} />
 }
 
@@ -127,6 +127,8 @@ export default function AppShell() {
   const connect = useLiveStore(state => state.connect)
   const disconnect = useLiveStore(state => state.disconnect)
   const loadPrefs = usePrefsStore(state => state.loadPrefs)
+  const coreConnected = useLiveStore(state => state.status?.connected)
+  const wsConnected = useLiveStore(state => state.connected)
 
   useEffect(() => {
     document.title = `${title} · Mihomo Deck`
@@ -144,7 +146,7 @@ export default function AppShell() {
     </a>
     <aside className="fixed inset-y-0 left-0 hidden w-[220px] flex-col overflow-y-auto border-r border-border-soft bg-surface p-4 md:flex">
       <div className="mb-7 flex items-center gap-2.5 px-1 pt-1 text-sm font-bold tracking-wide" translate="no">
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-indigo-600 text-white" aria-hidden>M</span> MIHOMO DECK
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-accent-contrast" aria-hidden>M</span> MIHOMO DECK
       </div>
       <nav aria-label="主导航" className="space-y-1">
         {navigation.map(item => <NavigationLink key={item.path} item={item} />)}
@@ -168,13 +170,16 @@ export default function AppShell() {
         </div>
       </header>
       <main id="main-content" tabIndex={-1} className="workspace-content min-w-0 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:py-7">
+        {wsConnected && coreConnected === false && <div role="alert" className="mb-4 rounded-container border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
+          内核离线，以下数据可能不是最新。可检查 Mihomo 进程或上游地址后刷新。
+        </div>}
         <Outlet />
       </main>
     </div>
     <nav aria-label="移动端导航" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 gap-1 border-t border-border-soft bg-surface px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden">
       {mobileItems.map(item => <NavigationLink key={item.path} item={item} mobile />)}
       <button type="button" aria-expanded={more} aria-haspopup="dialog" onClick={() => setMore(true)}
-        className={cn(mobileLink, 'cursor-pointer', page?.mobile === false ? 'text-accent' : 'text-text-muted')}>
+        className={cn(mobileLink, 'cursor-pointer', page?.mobile === false ? 'bg-accent-soft font-semibold text-accent' : 'text-text-muted')}>
         <MoreHorizontal size={19} aria-hidden />更多
       </button>
     </nav>

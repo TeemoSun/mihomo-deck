@@ -5,22 +5,29 @@ import { LoaderCircle, Search, X } from 'lucide-react'
 import { cn } from '../../lib/cn'
 import { useToastStore } from '../../stores/useToastStore'
 
+/*
+ * Shared control primitives for the "quiet instrument" world (DESIGN.md).
+ * Metrics come from Material 3 (40px controls, 44px touch targets, 8/12/16
+ * shape tiers, state-layer hover), the hierarchy rules come from Apple HIG
+ * (style, not size; one accent voice per view; verbs on labels).
+ */
+
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
-const control = 'h-9 min-w-0 rounded-lg border border-border bg-inset px-3 text-sm text-text placeholder:text-text-muted hover:border-accent/50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-invalid:border-danger disabled:opacity-50'
+const control = 'h-10 min-w-0 rounded-control border border-transparent bg-inset px-3 text-sm text-text placeholder:text-text-muted hover:bg-surface-muted focus-visible:border-transparent focus-visible:bg-surface focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-invalid:border-danger aria-invalid:bg-surface disabled:opacity-50'
 
 const buttonVariants = {
-  primary: 'border-indigo-600 bg-indigo-600 text-white hover:border-indigo-700 hover:bg-indigo-700 dark:border-indigo-400 dark:bg-indigo-400 dark:text-slate-950 dark:hover:border-indigo-300 dark:hover:bg-indigo-300',
-  secondary: 'border-border bg-surface text-text hover:bg-surface-muted',
-  ghost: 'border-transparent text-text hover:bg-surface-muted',
-  'danger-quiet': 'border-transparent text-danger hover:bg-danger/10',
-  'danger-outline': 'border-danger/35 text-danger hover:border-danger/65 hover:bg-danger/10',
-  danger: 'border-red-700 bg-red-700 text-white hover:border-red-800 hover:bg-red-800',
+  primary: 'border-accent bg-accent text-accent-contrast hover:border-accent hover:opacity-90 active:opacity-100 active:bg-accent dark:hover:opacity-90',
+  secondary: 'border-border-soft bg-surface text-text hover:bg-surface-muted active:bg-inset',
+  ghost: 'border-transparent text-text-muted hover:bg-surface-muted hover:text-text active:bg-inset',
+  'danger-quiet': 'border-transparent text-danger hover:bg-danger/10 active:bg-danger/15',
+  'danger-outline': 'border-danger/40 bg-transparent text-danger hover:bg-danger/10 active:bg-danger/15',
+  danger: 'border-danger bg-danger text-white hover:opacity-90 active:opacity-100 dark:text-[#101114]',
 }
 
 const buttonSizes = {
-  sm: 'h-8 px-2.5 text-xs',
-  md: 'h-9 px-3.5 text-sm',
-  icon: 'h-9 w-9 min-h-9 min-w-9 p-0',
+  sm: 'h-9 px-3 text-xs',
+  md: 'h-10 px-4 text-sm',
+  icon: 'h-10 w-10 p-0',
 }
 
 interface ButtonProps extends ComponentPropsWithRef<'button'> {
@@ -39,7 +46,7 @@ export function Button({
     disabled={disabled || loading}
     aria-busy={loading || props['aria-busy']}
     className={cn(
-      'inline-flex cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-lg border font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50',
+      'hit-44 inline-flex cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-control border font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:opacity-50',
       focusRing, buttonVariants[variant], buttonSizes[size], className,
     )}
   >
@@ -49,17 +56,17 @@ export function Button({
 }
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('rounded-xl border border-border-soft bg-surface', className)}>{children}</div>
+  return <div className={cn('rounded-container border border-border-soft bg-surface', className)}>{children}</div>
 }
 
-export function Badge({ children, className }: { children: ReactNode; className?: string }) {
-  return <span className={cn('inline-flex items-center gap-1 rounded-md bg-surface-muted px-1.5 py-0.5 text-xs leading-4 text-text-muted', className)}>{children}</span>
+export function Badge({ children, className, title }: { children: ReactNode; className?: string; title?: string }) {
+  return <span title={title} className={cn('inline-flex items-center gap-1 rounded-control bg-surface-muted px-2 py-0.5 text-xs leading-4 text-text-muted', className)}>{children}</span>
 }
 
 export function PageHeader({ title, description, children }: { title: string; description: string; children?: ReactNode }) {
   return <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
     <div className="min-w-0">
-      <h1 className="text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-[1.75rem]">{title}</h1>
+      <h1 className="text-2xl leading-tight font-semibold tracking-tight text-balance">{title}</h1>
       <p className="mt-1.5 text-sm leading-relaxed text-text-muted">{description}</p>
     </div>
     {children}
@@ -112,7 +119,7 @@ export function SearchInput({ className, ...props }: ComponentPropsWithRef<'inpu
 
 export function Select({ className, ...props }: ComponentPropsWithRef<'select'>) {
   const field = useFieldAttributes(props)
-  return <select {...props} {...field} className={cn(control, 'pr-7', className)} />
+  return <select {...props} {...field} className={cn(control, 'cursor-pointer pr-7', className)} />
 }
 
 export function Switch({ checked, onChange, label, disabled = false }: {
@@ -121,10 +128,17 @@ export function Switch({ checked, onChange, label, disabled = false }: {
   label: ReactNode
   disabled?: boolean
 }) {
-  return <label className={cn('inline-flex min-h-9 items-center gap-2 text-sm', disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer')}>
+  return <label className={cn(
+    'inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm',
+    disabled && 'cursor-not-allowed opacity-50',
+  )}>
     <input type="checkbox" role="switch" className="peer sr-only" checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)} />
-    <span aria-hidden className="h-5 w-9 shrink-0 rounded-full bg-slate-500 p-0.5 peer-checked:bg-indigo-600 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
-      <span className={cn('block h-4 w-4 rounded-full bg-white motion-safe:transition-transform', checked && 'translate-x-4')} />
+    <span aria-hidden className={cn(
+      'h-5 w-10 shrink-0 rounded-full bg-border p-0.5 transition-colors',
+      'peer-checked:bg-accent',
+      'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent',
+    )}>
+      <span className={cn('block size-4 rounded-full bg-surface shadow-elev-1 motion-safe:transition-transform', checked && 'translate-x-4')} />
     </span>
     {label}
   </label>
@@ -199,10 +213,11 @@ function DialogFrame({ open, onClose, title, children, placement, initialFocus }
         backdropPress.current = false
       }}
       className={cn(
-        'fixed max-h-[85dvh] overflow-hidden border border-border bg-surface text-text shadow-xl backdrop:bg-black/50',
+        'fixed max-h-[85dvh] overflow-hidden border border-border-soft bg-surface text-text shadow-elev-2 backdrop:bg-black/50',
         placement === 'bottom'
-          ? 'inset-x-0 top-auto bottom-0 m-0 w-full max-w-none rounded-t-xl'
-          : 'inset-0 m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl',
+          ? 'inset-x-0 top-auto bottom-0 m-0 w-full max-w-none rounded-t-surface'
+          : // Adaptive center placement: bottom sheet on compact widths, centered on md+ (DESIGN.md Dialogs).
+            'inset-x-0 top-auto bottom-0 m-0 w-full max-w-none rounded-t-surface md:inset-0 md:bottom-auto md:m-auto md:w-[calc(100%-2rem)] md:max-w-lg md:rounded-surface',
       )}
     >
       <div className="flex max-h-[85dvh] flex-col">
@@ -212,7 +227,9 @@ function DialogFrame({ open, onClose, title, children, placement, initialFocus }
         </header>
         <div className={cn(
           'min-h-0 overflow-auto overscroll-contain px-5',
-          placement === 'bottom' ? 'pb-[max(1.25rem,env(safe-area-inset-bottom))]' : 'pb-5',
+          placement === 'bottom'
+            ? 'pb-[max(1.25rem,env(safe-area-inset-bottom))]'
+            : 'pb-[max(1.25rem,env(safe-area-inset-bottom))] md:pb-5',
         )}>{children}</div>
       </div>
     </dialog>,
@@ -242,9 +259,9 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null)
   return <DialogFrame {...props} onClose={onClose} placement="center" initialFocus={danger ? cancelRef : undefined}>
-    <div className="text-sm text-text-muted">{children}</div>
+    <div className="text-sm leading-relaxed text-text-muted">{children}</div>
     <div className="mt-5 flex justify-end gap-2">
-      <Button ref={cancelRef} onClick={onClose}>{cancelLabel}</Button>
+      <Button ref={cancelRef} variant="ghost" onClick={onClose}>{cancelLabel}</Button>
       <Button variant={danger ? 'danger' : 'primary'} loading={busy} onClick={() => {
         const result = onConfirm()
         if (result) void result.then(onClose, () => {})
@@ -260,13 +277,17 @@ interface SegmentedProps {
   items: readonly { value: string; label: string }[]
 }
 
-const segmentGroup = 'inline-flex max-w-full flex-wrap gap-0.5 rounded-lg bg-inset p-0.5 ring-1 ring-border-soft ring-inset'
+// Pill track + surface thumb: Apple segmented proportions with M3 metrics
+// (36px visual, 44px touch height on compact widths).
+const segmentGroup = 'inline-flex max-w-full flex-wrap gap-0.5 rounded-full bg-inset p-0.5 ring-1 ring-border-soft ring-inset'
 
 function segmentClass(selected: boolean) {
   return cn(
-    'min-h-8 cursor-pointer touch-manipulation rounded-md px-2.5 py-1 text-xs whitespace-nowrap hover:bg-surface-muted hover:text-text disabled:cursor-not-allowed disabled:opacity-50',
+    'min-h-9 max-sm:min-h-11 cursor-pointer touch-manipulation rounded-full px-3 py-1 text-sm whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50',
     focusRing,
-    selected ? 'bg-accent-soft font-semibold text-accent hover:bg-accent-soft hover:text-accent' : 'text-text-muted',
+    selected
+      ? 'bg-surface font-medium text-accent shadow-elev-1'
+      : 'text-text-muted hover:text-text',
   )
 }
 
@@ -321,20 +342,24 @@ export function ToastContainer() {
 
   return <div aria-live="polite" aria-relevant="additions" className="pointer-events-none fixed top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] z-[60] max-w-[calc(100vw-2rem)] space-y-2 sm:max-w-sm">
     {items.map(toast => <div key={toast.id} className={cn(
-      'pointer-events-auto flex items-center gap-2 rounded-md border border-border bg-surface py-1 pr-1 pl-4 text-sm shadow-lg',
+      'pointer-events-auto flex items-center gap-2 rounded-container border border-border-soft bg-surface py-1.5 pr-1.5 pl-4 text-sm shadow-elev-2',
       toast.kind === 'error' && 'border-danger/40 text-danger',
       toast.kind === 'success' && 'border-success/40 text-success',
     )}>
       <span className="min-w-0 flex-1 break-words">{toast.message}</span>
-      <Button variant="ghost" size="icon" className="shrink-0" onClick={() => remove(toast.id)} aria-label="关闭通知"><X size={16} aria-hidden /></Button>
+      {toast.action && <Button variant="ghost" size="sm" className="shrink-0 font-semibold" onClick={() => { toast.action!.run(); remove(toast.id) }}>{toast.action.label}</Button>}
+      <Button variant="ghost" size="icon" className="size-8 shrink-0" onClick={() => remove(toast.id)} aria-label="关闭通知"><X size={16} aria-hidden /></Button>
     </div>)}
   </div>
 }
 
-export function EmptyState({ children }: { children: ReactNode }) {
-  return <div className="py-8 text-center text-sm text-text-muted">{children}</div>
+export function EmptyState({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return <div className="flex flex-col items-center gap-3 px-4 py-10 text-center text-sm text-text-muted">
+    <span>{children}</span>
+    {action}
+  </div>
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden className={cn('rounded bg-surface-muted motion-safe:animate-pulse', className)} />
+  return <div aria-hidden className={cn('rounded-control bg-surface-muted motion-safe:animate-pulse', className)} />
 }
