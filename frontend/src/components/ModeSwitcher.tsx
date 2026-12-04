@@ -10,7 +10,7 @@ const modes = [
 ]
 
 export default function ModeSwitcher({ mode, onChange }: { mode: string; onChange: (mode: string) => void }) {
-  const [confirm, setConfirm] = useState(false)
+  const [pending, setPending] = useState<'direct' | 'global' | null>(null)
   const [busy, setBusy] = useState(false)
   const currentMode = mode.toLowerCase()
 
@@ -21,7 +21,7 @@ export default function ModeSwitcher({ mode, onChange }: { mode: string; onChang
       await api.patchConfig({ mode: next })
       onChange(next)
       window.dispatchEvent(new Event('deck-mode'))
-      toast.success('模式已切换')
+      toast.success(next === 'direct' ? '已切换为直连模式' : next === 'global' ? '已切换为全局模式' : '已切换为规则模式')
     } catch (reason) {
       toast.error(reason instanceof ApiError && reason.message ? reason.message : '切换模式失败')
     } finally {
@@ -37,19 +37,24 @@ export default function ModeSwitcher({ mode, onChange }: { mode: string; onChang
       disabled={busy}
       onChange={next => {
         if (busy || next === currentMode) return
-        if (next === 'direct') setConfirm(true)
+        // Both modes that bypass routing rules get a confirmation (critique F11).
+        if (next === 'direct' || next === 'global') setPending(next)
         else void change(next)
       }}
     />
     <ConfirmDialog
-      open={confirm}
-      onClose={() => setConfirm(false)}
-      onConfirm={() => change('direct')}
-      title="切换为直连模式"
+      open={pending !== null}
+      onClose={() => setPending(null)}
+      onConfirm={() => {
+        if (pending) void change(pending)
+      }}
+      title={pending === 'direct' ? '切换为直连模式' : '切换为全局模式'}
       danger
       busy={busy}
     >
-      切换后流量将直接连接，确定继续吗？
+      {pending === 'direct'
+        ? '直连模式下所有流量不经代理直接连接，被墙站点将无法访问。确定继续吗？'
+        : '全局模式下所有流量都经代理转发，国内站点会变慢且部分服务可能异常。确定继续吗？'}
     </ConfirmDialog>
   </>
 }

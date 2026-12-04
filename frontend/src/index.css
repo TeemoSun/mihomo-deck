@@ -13,6 +13,7 @@
   --color-text-muted: var(--text-muted);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
+  --color-accent-contrast: var(--accent-contrast);
   --color-danger: var(--danger);
   --color-success: var(--success);
   --color-warning: var(--warning);
@@ -20,34 +21,48 @@
   --color-chart-tooltip-text: var(--text);
   --color-chart-tooltip-border: var(--border);
   --color-chart-grid: var(--chart-grid);
+
+  /* M3 shape tiers: control 8 / container 12 / surface 16 / full (DESIGN.md Shapes) */
+  --radius-control: 0.5rem;
+  --radius-container: 0.75rem;
+  --radius-surface: 1rem;
+
+  /* M3 elevation tiers mapped to soft shadows (DESIGN.md Elevation & Depth) */
+  --shadow-elev-1: 0 1px 2px rgb(0 0 0 / 0.06), 0 2px 8px rgb(0 0 0 / 0.08);
+  --shadow-elev-2: 0 4px 12px rgb(0 0 0 / 0.12), 0 12px 32px rgb(0 0 0 / 0.16);
 }
 
 :root {
-  --canvas: #f8fafc;
+  /* Neutral surfaces — M3 surface tier roles (see .design/token-map.md) */
+  --canvas: #f7f7f9;
   --surface: #ffffff;
-  --surface-muted: #edf0f6;
-  --inset: #f6f8fb;
-  --border: #d9dfe9;
-  --border-soft: #e6eaf1;
-  --text: #172033;
-  --text-muted: #536078;
-  --accent: #4848b7;
-  --accent-soft: #eaeafd;
-  --danger: #b91c1c;
-  --success: #047857;
-  --warning: #92400e;
-  --chart-grid: #e1e6ee;
-  --chart-download: #047e62;
-  --chart-upload: #5652cb;
-  --scroll-thumb: #aab5c6;
+  --surface-muted: #efeff2;
+  --inset: #f2f3f5;
+  --border: #dddee3;
+  --border-soft: #e7e8ec;
+  --text: #16181d;
+  --text-muted: #5b6069;
+  /* Primary — cobalt, M3 primary light (tone 40) */
+  --accent: #2159d6;
+  --accent-soft: #e8eefc;
+  --accent-contrast: #ffffff;
+  /* Status — M3 error + built success/warning extensions (≥4.5:1 on surface) */
+  --danger: #b3261e;
+  --success: #1b7f4b;
+  --warning: #9a6a00;
+  --chart-grid: #e7e8ec;
+  --chart-download: #2159d6;
+  --chart-upload: #0d9488;
+  --scroll-thumb: #b9bcc4;
   --chart-tooltip: var(--surface);
   --chart-tooltip-text: var(--text);
   --chart-tooltip-border: var(--border);
 
   color-scheme: light;
-  font-family: Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
-    "Noto Sans CJK SC", system-ui, sans-serif, "Apple Color Emoji",
-    "Segoe UI Emoji", "Noto Color Emoji";
+  /* Latin: Avenir Next (Apple built-in geometric humanist) → Segoe; CJK: system sans. No webfont (CSP 'self'). */
+  font-family: "Avenir Next", "Segoe UI Variable Text", "Segoe UI", ui-sans-serif, system-ui,
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei",
+    "Noto Sans CJK SC", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -61,23 +76,25 @@
 }
 
 :root.dark {
-  --canvas: #0e1118;
-  --surface: #151a24;
-  --surface-muted: #212837;
-  --inset: #111621;
-  --border: #343f52;
-  --border-soft: #272f40;
-  --text: #edf0f7;
-  --text-muted: #a5b1c5;
-  --accent: #b6bbff;
-  --accent-soft: #27294b;
-  --danger: #fca5a5;
-  --success: #6ee7b7;
-  --warning: #fcd34d;
-  --chart-grid: #293242;
-  --chart-download: #53d6b5;
-  --chart-upload: #9b9bff;
-  --scroll-thumb: #536078;
+  --canvas: #101114;
+  --surface: #17181c;
+  --surface-muted: #202128;
+  --inset: #131417;
+  --border: #2e3036;
+  --border-soft: #232529;
+  --text: #e8e9ec;
+  --text-muted: #9ba0aa;
+  /* Primary dark — M3 primary dark (tone 80); dark mode is role remapping, not inversion */
+  --accent: #9ebaff;
+  --accent-soft: #1d2a4c;
+  --accent-contrast: #101114;
+  --danger: #f2b8b5;
+  --success: #6fcfa0;
+  --warning: #e5c069;
+  --chart-grid: #232529;
+  --chart-download: #9ebaff;
+  --chart-upload: #2dd4bf;
+  --scroll-thumb: #3d4048;
 
   color-scheme: dark;
 }
@@ -87,6 +104,13 @@ html {
   min-height: 100%;
   scrollbar-color: var(--scroll-thumb) transparent;
   scrollbar-width: thin;
+}
+
+/* Fine pointers have no business rubber-banding the document (web review). */
+@media (pointer: fine) {
+  html {
+    overscroll-behavior: none;
+  }
 }
 
 @media (min-width: 48rem) {
@@ -101,26 +125,48 @@ body {
 
 .workspace-content {
   width: 100%;
-  max-width: 115rem;
+  max-width: 90rem; /* 1440px — DESIGN.md Layout */
   margin-inline: auto;
-  padding-inline: clamp(1rem, 2.5vw, 2.5rem);
+  padding-inline: clamp(1rem, 2.5vw, 1.5rem);
 }
 
 ::selection {
-  color: #0c4a6e;
-  background: #bae6fd;
+  color: var(--accent-contrast);
+  background: var(--accent);
 }
 
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+@supports selector(::-webkit-scrollbar) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: var(--scroll-thumb);
+    background-clip: padding-box;
+  }
 }
 
-::-webkit-scrollbar-thumb {
-  border: 2px solid transparent;
-  border-radius: 999px;
-  background: var(--scroll-thumb);
-  background-clip: padding-box;
+/*
+ * 44px touch hit layer: expands the clickable area of compact controls to
+ * meet the 44 CSS px target (DESIGN.md Do's) without inflating the visual.
+ * ::after participates in pointer targeting of the host button.
+ */
+.hit-44 {
+  position: relative;
+}
+
+.hit-44::after {
+  content: '';
+  position: absolute;
+  inset: -0.25rem;
+  border-radius: inherit;
 }
 
 @media (prefers-reduced-motion: reduce) {

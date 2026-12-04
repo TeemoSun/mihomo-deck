@@ -25,10 +25,10 @@ export default function TrendChart({ items, xKey, formatX, series, formatY, load
         <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
         <XAxis dataKey={xKey as never} tickFormatter={formatX} tick={{ fontSize: 11, fill: 'var(--text-muted)' }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} tickMargin={8} minTickGap={28} />
         <YAxis tickFormatter={value => formatY(Number(value)).replace(' ', '\u00a0')} tick={{ fontSize: 11, fill: 'var(--text-muted)' }} tickLine={false} axisLine={false} tickMargin={8} width={72} />
-        <Tooltip labelFormatter={formatX} formatter={value => [value == null ? '—' : <span className="tabular-nums">{formatY(Number(value))}</span>]} contentStyle={{ background: 'var(--chart-tooltip)', color: 'var(--chart-tooltip-text)', borderColor: 'var(--chart-tooltip-border)', borderRadius: 8 }} />
+        <Tooltip labelFormatter={formatX} formatter={(value, name) => [value == null ? '—' : <span className="tabular-nums">{formatY(Number(value))}</span>, name]} contentStyle={{ background: 'var(--chart-tooltip)', color: 'var(--chart-tooltip-text)', borderColor: 'var(--chart-tooltip-border)', borderRadius: 12 }} />
         {series.map(item => item.kind === 'area'
-          ? <Area key={item.key} type="monotone" dataKey={item.key as never} name={item.name} stroke={item.color || '#6366f1'} fill={item.color || '#6366f1'} fillOpacity={0.12} isAnimationActive={false} />
-          : <Line key={item.key} type="monotone" dataKey={item.key as never} name={item.name} stroke={item.color || '#6366f1'} dot={false} isAnimationActive={false} />)}
+          ? <Area key={item.key} type="monotone" dataKey={item.key as never} name={item.name} stroke={item.color || 'var(--accent)'} fill={item.color || 'var(--accent)'} fillOpacity={0.12} isAnimationActive={false} />
+          : <Line key={item.key} type="monotone" dataKey={item.key as never} name={item.name} stroke={item.color || 'var(--accent)'} dot={false} isAnimationActive={false} />)}
       </Chart>
     </ResponsiveContainer>
   </div>
