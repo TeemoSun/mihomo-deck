@@ -20,7 +20,7 @@ export default function ModeSwitcher({ mode, onChange }: { mode: string; onChang
     try {
       await api.patchConfig({ mode: next })
       onChange(next)
-      window.dispatchEvent(new Event('deck-mode'))
+      window.dispatchEvent(new CustomEvent('deck-mode', { detail: next }))
       toast.success(next === 'direct' ? '已切换为直连模式' : next === 'global' ? '已切换为全局模式' : '已切换为规则模式')
     } catch (reason) {
       toast.error(reason instanceof ApiError && reason.message ? reason.message : '切换模式失败')

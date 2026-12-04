@@ -282,7 +282,7 @@ export default function SettingsPage() {
         setConfigEdits({})
         setTunEdits({})
         setConfigErrors({})
-        window.dispatchEvent(new Event('deck-mode'))
+        window.dispatchEvent(new CustomEvent('deck-mode', { detail: String(configEdits.mode ?? '') }))
         if (res?.reloadRequiredKeys?.length) {
           setPendingReloadKeys(keys => Array.from(new Set([...keys, ...res.reloadRequiredKeys])))
           setReloadPromptKeys(res.reloadRequiredKeys)

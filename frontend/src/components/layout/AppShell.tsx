@@ -16,7 +16,7 @@ const mobileItems = navigation.filter(item => item.mobile)
 const moreItems = navigation.filter(item => !item.mobile)
 const modeLabels: Record<string, string> = { rule: '规则', global: '全局', direct: '直连' }
 const navFocus = 'focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2'
-const mobileLink = `flex min-h-11 touch-manipulation flex-col items-center justify-center gap-1 rounded-md px-1 py-2 text-xs hover:bg-surface-muted ${navFocus}`
+const mobileLink = `flex min-h-11 touch-manipulation flex-col items-center justify-center gap-1 rounded-control px-1 py-2 text-xs hover:bg-surface-muted ${navFocus}`
 
 function NavigationLink({ item, mobile = false, onClick }: { item: NavItem; mobile?: boolean; onClick?: () => void }) {
   const Icon = item.icon
@@ -26,7 +26,7 @@ function NavigationLink({ item, mobile = false, onClick }: { item: NavItem; mobi
     title={item.description}
     onClick={onClick}
     className={({ isActive }) => cn(
-      mobile ? mobileLink : `flex items-center gap-3 rounded-md px-3 py-2 text-sm hover:bg-surface-muted ${navFocus}`,
+      mobile ? mobileLink : `flex items-center gap-3 rounded-control px-3 py-2 text-sm hover:bg-surface-muted ${navFocus}`,
       isActive ? 'bg-accent-soft font-semibold text-accent' : 'text-text-muted hover:text-text',
     )}
   >
@@ -141,12 +141,12 @@ export default function AppShell() {
   }, [connect, disconnect, loadPrefs])
 
   return <div className="min-h-screen bg-canvas text-text">
-    <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:text-accent focus:outline-2">
+    <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-control focus:bg-surface focus:px-4 focus:py-2 focus:text-accent focus:outline-2">
       跳转到主内容
     </a>
     <aside className="fixed inset-y-0 left-0 hidden w-[220px] flex-col overflow-y-auto border-r border-border-soft bg-surface p-4 md:flex">
       <div className="mb-7 flex items-center gap-2.5 px-1 pt-1 text-sm font-bold tracking-wide" translate="no">
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-accent-contrast" aria-hidden>M</span> MIHOMO DECK
+        <span className="grid size-8 shrink-0 place-items-center rounded-control bg-accent text-accent-contrast" aria-hidden>M</span> MIHOMO DECK
       </div>
       <nav aria-label="主导航" className="space-y-1">
         {navigation.map(item => <NavigationLink key={item.path} item={item} />)}

@@ -128,6 +128,16 @@ export default function ProxiesPage() {
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load() }, [])
+  // Keep the page's mode switch in sync when the mode changes elsewhere
+  // (AppShell poll or another tab fires the same event).
+  useEffect(() => {
+    const sync = (event: Event) => {
+      const next = (event as CustomEvent<string>).detail
+      if (typeof next === 'string' && next) setMode(next.toLowerCase())
+    }
+    window.addEventListener('deck-mode', sync)
+    return () => window.removeEventListener('deck-mode', sync)
+  }, [])
 
   function save(patch: Parameters<typeof savePrefs>[0]) {
     void savePrefs(patch).catch((reason: unknown) => toastError(reason instanceof Error && reason.message ? reason.message : '保存偏好失败'))
@@ -211,22 +221,21 @@ export default function ProxiesPage() {
     const selected = group?.now === name
     const autoType = group && group.type !== 'Selector'
     return <div key={`${group?.name || 'p'}-${name}`} className={`flex min-h-16 min-w-0 items-center gap-1 rounded-control px-2.5 py-1.5 ${selected ? 'bg-accent-soft' : 'bg-inset hover:bg-surface-muted/70'}`}>
-      <button type="button" disabled={!group || activeSwitch} aria-pressed={group ? selected : undefined}
+      <button type="button" disabled={!group || activeSwitch} role={group ? 'radio' : undefined} aria-checked={group ? selected : undefined}
         title={autoType ? groupTypeHints[group.type] : name}
-        className={`hit-44 min-w-0 flex-1 cursor-pointer touch-manipulation rounded-control text-left focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default ${selected ? 'font-semibold text-accent' : 'text-text disabled:text-text'}`} onClick={() => group && switchNode(switchKey, group.name, name, group.now)}>
+        className={`hit-44 min-w-0 flex-1 cursor-pointer touch-manipulation rounded-control text-left focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default ${activeSwitch ? 'opacity-60' : ''} ${selected ? 'font-semibold text-accent' : 'text-text disabled:text-text'}`} onClick={() => group && switchNode(switchKey, group.name, name, group.now)}>
         <span className="flex items-center gap-1.5 text-sm">{selected && <Check size={13} aria-hidden className="shrink-0 text-accent" />}<span className="truncate">{name}</span></span>
-        <span className={`block truncate text-xs leading-5 ${selected ? 'text-accent/80' : 'text-text-muted'}`}>{proxy.type}{proxy.now ? ` · ${proxy.now}` : ''}</span>
+        <span className={`block truncate text-xs leading-5 ${selected ? 'text-accent' : 'text-text-muted'}`}>{proxy.type}{proxy.now ? ` · ${proxy.now}` : ''}</span>
       </button>
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div className="flex shrink-0 items-center gap-1.5">
         <Button variant="ghost" size="icon" className={pinnedNode ? 'text-accent' : 'text-text-muted'} aria-label={pinnedNode ? '取消收藏节点' : '收藏节点'} aria-pressed={pinnedNode} onClick={() => togglePin(name)}><Star size={16} fill={pinnedNode ? 'currentColor' : 'none'} aria-hidden /></Button>
-        <button type="button" title={latest ? `测于 ${formatAge(latest.time)}` : '暂无测速记录'} aria-label={`${name} 延迟 ${delay ? `${delay} 毫秒` : '超时或未测'}, 点击查看历史`} className={`hit-44 min-w-13 cursor-pointer touch-manipulation rounded-control px-1.5 text-right text-xs font-medium whitespace-nowrap tabular-nums focus-visible:outline-2 focus-visible:outline-accent ${selected ? 'bg-accent-soft text-accent' : 'hover:bg-surface-muted'}`} onClick={() => openHistory(name, signal => api.delays(name, proxy['provider-name'], signal), '加载延迟历史失败')}>
+        <button type="button" title={latest ? `测于 ${formatAge(latest.time)}` : '未测'} aria-label={`${name} 延迟 ${delay ? `${delay} 毫秒` : '超时或未测'}, 点击查看历史`} className={`hit-44 min-w-13 cursor-pointer touch-manipulation rounded-control px-1.5 text-right text-xs font-medium whitespace-nowrap tabular-nums focus-visible:outline-2 focus-visible:outline-accent ${selected ? 'bg-accent-soft text-accent' : 'hover:bg-surface-muted'}`} onClick={() => openHistory(name, signal => api.delays(name, proxy['provider-name'], signal), '加载延迟历史失败')}>
           {delay ? <span className={selected ? '' : delayTone(delay, proxy.alive)}>{delay} ms</span> : <span className={proxy.alive === false ? 'text-danger' : 'text-text-muted'}>{proxy.alive === false ? '不可用' : '未测'}</span>}
         </button>
         <NodeActionsMenu name={name} onTest={() => testNode(name, proxy['provider-name'])} />
       </div>
     </div>
   }
-
   return <div className="min-w-0 space-y-5">
     <PageHeader title="节点代理" description="切换策略组节点、测速与查看延迟历史">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -262,23 +271,33 @@ export default function ProxiesPage() {
       </div>
     </Card>}
 
-    {proxies !== null && !loadError && pinned.length > 0 && <Card className="min-w-0 p-3 sm:p-4"><h2 className="mb-3 font-semibold">收藏节点</h2><div className={nodeGrid}>{pinned.filter(name => name.toLowerCase().includes(search.toLowerCase())).map(name => {
-      const matches = allGroups.filter(group => group.type === 'Selector' && group.all?.includes(name))
-      return <div key={name} className="min-w-0">{renderNode(name, matches.length === 1 ? matches[0] : undefined)}{matches.length > 1 && <div className="mt-1 flex min-w-0 flex-wrap gap-1">{matches.map(group => <Button key={group.name} size="sm" className={group.now === name ? 'border-accent bg-accent-soft text-accent' : ''} loading={switchingKey === `${group.name}:${name}`} onClick={() => switchNode(`${group.name}:${name}`, group.name, name, group.now)}>{group.name}{group.now === name ? ' · 当前' : ''}</Button>)}</div>}</div>
-    })}</div></Card>}
+    {proxies !== null && !loadError && pinned.length > 0 && (() => {
+      const shelfNames = pinned.filter(name => name.toLowerCase().includes(search.toLowerCase()))
+      if (!shelfNames.length && search) return null
+      return <Card className="min-w-0 p-3 sm:p-4"><h2 className="mb-3 font-semibold">收藏节点</h2>
+        {shelfNames.length ? <div className={nodeGrid}>{shelfNames.map(name => {
+          const matches = allGroups.filter(group => group.type === 'Selector' && group.all?.includes(name))
+          const autoOnly = matches.length === 0 && allGroups.some(group => group.all?.includes(name))
+          return <div key={name} className="min-w-0">{renderNode(name, matches.length === 1 ? matches[0] : undefined)}
+            {autoOnly && <p className="mt-1 text-xs text-text-muted">该节点仅在自动选择的组中，由内核自动切换，无法手动指定。</p>}
+            {matches.length > 1 && <div className="mt-1 flex min-w-0 flex-wrap gap-1">{matches.map(group => <Button key={group.name} size="sm" className={group.now === name ? 'border-accent bg-accent-soft text-accent' : ''} loading={switchingKey === `${group.name}:${name}`} onClick={() => switchNode(`${group.name}:${name}`, group.name, name, group.now)}>{group.name}{group.now === name ? ' · 当前' : ''}</Button>)}</div>}
+          </div>
+        })}</div> : <EmptyState>没有匹配的收藏节点</EmptyState>}
+      </Card>
+    })()}
 
     {proxies !== null && !loadError && groups.map(group => {
       const names = sortNames((group.all || []).filter(name => (!prefs?.hideInfoNodes || !isInfoNode(name)) && (!onlyPinned || pinnedSet.has(name)) && (group.name.toLowerCase().includes(search.toLowerCase()) || name.toLowerCase().includes(search.toLowerCase()))))
       const open = !collapsed.includes(group.name)
       const panelId = `proxy-group-${encodeURIComponent(group.name)}`
-      return <Card key={group.name} className="min-w-0 overflow-hidden">
+      return <Card key={group.name} className="min-w-0">
         <div className="flex min-w-0 flex-col gap-1 px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:px-4">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2"><h2 className="min-w-0"><button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setCollapsed(current => open ? [...current, group.name] : current.filter(name => name !== group.name))} className="hit-44 flex max-w-full cursor-pointer items-center gap-2 rounded-control text-left focus-visible:outline-2 focus-visible:outline-accent"><span className="shrink-0 text-text-muted">{open ? <ChevronDown size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}</span><span className="truncate font-semibold" title={group.name}>{group.name}</span></button></h2>
             <Badge className="shrink-0" title={groupTypeHints[group.type]}>{groupTypeLabels[group.type] ?? group.type}</Badge>
-            <span className="text-xs whitespace-nowrap text-text-muted">{names.length} 个节点</span></div>
+            <span className="text-xs whitespace-nowrap text-text-muted">{search || onlyPinned ? `${names.length}/${(group.all || []).length}` : `${names.length} 个节点`}</span></div>
           <div className="flex min-w-0 items-center gap-1 sm:justify-end"><span className="mr-auto min-w-0 truncate text-xs text-text-muted sm:mr-2" title={group.now || '—'}>当前：{group.now || '—'}</span><Button variant="ghost" size="sm" loading={testingGroup === group.name || testingGroup === '__all__'} onClick={() => testGroup(group.name)}>测速</Button>{group.fixed && <Button variant="ghost" size="sm" loading={switchingKey === `unfix:${group.name}`} onClick={() => action(`unfix:${group.name}`, () => api.unfixProxy(group.name), `已取消固定 ${group.name}`)}>取消固定</Button>}<NodeActionsMenu name={group.name} onTest={() => testGroup(group.name)} onHide={() => save({ hiddenGroups: [...hiddenGroups, group.name] })} /></div>
         </div>
-        <div id={panelId} hidden={!open}>{open && <div className="border-t border-border-soft p-2 sm:p-3">{names.length ? <div className={nodeGrid}>{names.map(name => renderNode(name, group))}</div> : <EmptyState action={search || onlyPinned ? <Button size="sm" onClick={() => { setSearch(''); setOnlyPinned(false) }}>清除筛选</Button> : undefined}><SearchX size={20} aria-hidden className="mb-1" />没有匹配的节点</EmptyState>}</div>}</div>
+        <div id={panelId} hidden={!open}>{open && <div className="border-t border-border-soft p-2 sm:p-3">{names.length ? <div role="radiogroup" aria-label={`${group.name} 节点选择`} className={nodeGrid}>{names.map(name => renderNode(name, group))}</div> : <EmptyState action={search || onlyPinned ? <Button size="sm" onClick={() => { setSearch(''); setOnlyPinned(false) }}>清除筛选</Button> : undefined}><SearchX size={20} aria-hidden className="mb-1" />没有匹配的节点</EmptyState>}</div>}</div>
       </Card>
     })}
     {proxies !== null && !loadError && !groups.length && <EmptyState>暂无可见策略组</EmptyState>}
