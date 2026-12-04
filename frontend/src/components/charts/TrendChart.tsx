@@ -2,7 +2,7 @@ import { Area, AreaChart, CartesianGrid, Line, LineChart, ResponsiveContainer, T
 import { Button, EmptyState, Skeleton } from '../ui'
 
 export interface TrendSeries { key: string; name: string; color?: string; kind?: 'line' | 'area' }
-export default function TrendChart({ items, xKey, formatX, series, formatY, loading = false, error = null, onRetry, height = 208 }: {
+export default function TrendChart({ items, xKey, formatX, series, formatY, loading = false, error = null, onRetry, height = 208, ariaLabel = '趋势图' }: {
   items: object[]
   xKey: string
   formatX?: (value: unknown) => string
@@ -12,6 +12,8 @@ export default function TrendChart({ items, xKey, formatX, series, formatY, load
   error?: string | null
   onRetry?: () => void
   height?: number
+  /** Accessible summary of what the chart shows (SVG charts are opaque to screen readers). */
+  ariaLabel?: string
 }) {
   if (loading) return <div role="status" aria-label="正在加载历史记录" style={{ height }}><Skeleton className="h-full w-full" /></div>
   if (error) return <div className="flex flex-col items-center justify-center gap-2" style={{ height }}><p role="alert" className="text-sm text-danger">{error}</p>{onRetry && <Button onClick={onRetry}>重试</Button>}</div>
@@ -19,7 +21,7 @@ export default function TrendChart({ items, xKey, formatX, series, formatY, load
 
   const hasArea = series.some(item => item.kind === 'area')
   const Chart = hasArea ? AreaChart : LineChart
-  return <div className="min-w-0" style={{ height }}>
+  return <div className="min-w-0" style={{ height }} role="img" aria-label={ariaLabel}>
     <ResponsiveContainer width="100%" height="100%">
       <Chart data={items as never}>
         <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
