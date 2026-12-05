@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, ApiError } from '../api/client'
+import { useLiveStore } from '../stores/useLiveStore'
 import { useToastStore } from '../stores/useToastStore'
 import { ConfirmDialog, SegmentedControl } from './ui'
 
@@ -12,7 +13,10 @@ const modes = [
 export default function ModeSwitcher({ mode, onChange }: { mode: string; onChange: (mode: string) => void }) {
   const [pending, setPending] = useState<'direct' | 'global' | null>(null)
   const [busy, setBusy] = useState(false)
-  const currentMode = mode.toLowerCase()
+  // The live store carries the WS-pushed mode (F22); fall back to the caller's
+  // value until the first push arrives.
+  const liveMode = useLiveStore(state => state.runMode)
+  const currentMode = (liveMode || mode).toLowerCase()
 
   async function change(next: string) {
     setBusy(true)
@@ -49,6 +53,7 @@ export default function ModeSwitcher({ mode, onChange }: { mode: string; onChang
         if (pending) void change(pending)
       }}
       title={pending === 'direct' ? '切换为直连模式' : '切换为全局模式'}
+      confirmLabel={pending === 'direct' ? '切换为直连' : '切换为全局'}
       danger
       busy={busy}
     >

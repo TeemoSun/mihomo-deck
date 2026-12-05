@@ -3,6 +3,7 @@ import { Check, ChevronDown, ChevronRight, Gauge, MoreHorizontal, SearchX, Star 
 import { api } from '../api/client'
 import type { DelayRecord, ProxyItem } from '../types/api'
 import { usePrefsStore } from '../stores/usePrefsStore'
+import { useLiveStore } from '../stores/useLiveStore'
 import { useToastStore } from '../stores/useToastStore'
 import { delayTone, formatAge, groupTypeHints, groupTypeLabels, isInfoPseudoNode } from '../lib/format'
 import { Badge, Button, Card, EmptyState, Modal, PageHeader, SearchInput, Skeleton, Switch } from '../components/ui'
@@ -95,13 +96,15 @@ export default function ProxiesPage() {
   const [search, setSearch] = useState('')
   const [onlyPinned, setOnlyPinned] = useState(false)
   const [collapsed, setCollapsed] = useState<string[]>([])
-  const [testingGroup, setTestingGroup] = useState<string | null>(null)
   const [switchingKey, setSwitchingKey] = useState<string | null>(null)
   const { history, openHistory, retry, closeHistory } = useHistoryDialog<DelayRecord>()
   const prefs = usePrefsStore(state => state.prefs)
   const savePrefs = usePrefsStore(state => state.savePrefs)
   const toastSuccess = useToastStore(state => state.success)
   const toastError = useToastStore(state => state.error)
+  const groupTest = useLiveStore(state => state.groupTest)
+  const searchRef = useRef<HTMLInputElement | null>(null)
+  const sessionWasActive = useRef(false)
   const pinned = prefs?.pinnedProxies ?? []
   const pinnedSet = useMemo(() => new Set(pinned), [pinned])
   const infoNodeRegex = useMemo(() => {
@@ -139,6 +142,33 @@ export default function ProxiesPage() {
     return () => window.removeEventListener('deck-mode', sync)
   }, [])
 
+  // Keyboard shortcuts (critique F24): "/" focuses search, "t" runs the group
+  // test, Escape clears an active filter. Ignored while typing in a field.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.key === 'Escape') {
+        if (search || onlyPinned) {
+          setSearch('')
+          setOnlyPinned(false)
+        }
+        return
+      }
+      if (typing) return
+      if (event.key === '/') {
+        event.preventDefault()
+        searchRef.current?.focus()
+      } else if (event.key === 't' || event.key === 'T') {
+        event.preventDefault()
+        if (!(groupTest?.active)) startTest(groups.map(group => group.name), '全部')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
   function save(patch: Parameters<typeof savePrefs>[0]) {
     void savePrefs(patch).catch((reason: unknown) => toastError(reason instanceof Error && reason.message ? reason.message : '保存偏好失败'))
   }
@@ -150,10 +180,16 @@ export default function ProxiesPage() {
    * Switch with an undo trail (critique F4): the toast names group, target and
    * the previous node, and offers one-tap restore for 12 seconds.
    */
-  function switchNode(key: string, groupName: string, nodeName: string, previous: string | undefined) {
+  /*
+   * In auto groups (URLTest/Fallback) selecting a node pins it for the kernel's
+   * automatic selection — say so explicitly instead of implying a plain switch
+   * (critique F42).
+   */
+  function switchNode(key: string, groupName: string, nodeName: string, previous: string | undefined, autoGroup = false) {
     setSwitchingKey(key)
     void api.selectProxy(groupName, nodeName).then(() => {
-      toastSuccess(`已切换 ${groupName} → ${nodeName}`, {
+      const verb = autoGroup ? '已固定' : '已切换'
+      toastSuccess(`${verb} ${groupName} → ${nodeName}`, {
         duration: 12000,
         action: previous ? {
           label: '撤销',
@@ -169,17 +205,46 @@ export default function ProxiesPage() {
     }).catch((reason: unknown) => toastError(reason instanceof Error && reason.message ? reason.message : '切换节点失败')).finally(() => setSwitchingKey(current => current === key ? null : current))
   }
 
+  /*
+   * Group delay tests run as a server-side session (critique F12): bounded
+   * concurrency, cancellable, progress pushed over the live WebSocket. The
+   * completion event also arrives via `groupTest`, where we refresh delays.
+   */
+  function startTest(groups: string[], label: string) {
+    if (!groups.length) return
+    void api.startGroupTestSession(groups).catch((reason: unknown) => {
+      toastError(reason instanceof Error && reason.message ? reason.message : '测速启动失败')
+    })
+    void label
+  }
   function testGroup(name: string) {
-    setTestingGroup(name)
-    void api.testGroup(name).then(() => { toastSuccess(`${name} 测速完成`); load() }).catch(() => toastError('测速失败')).finally(() => setTestingGroup(current => current === name ? null : current))
+    startTest([name], name)
   }
   function testAllGroups() {
-    setTestingGroup('__all__')
-    void Promise.all(groups.map(group => api.testGroup(group.name)))
-      .then(() => { toastSuccess(`全部 ${groups.length} 个策略组测速完成`); load() })
-      .catch(() => toastError('部分策略组测速失败'))
-      .finally(() => setTestingGroup(current => current === '__all__' ? null : current))
+    startTest(groups.map(group => group.name), '全部')
   }
+  function cancelTest() {
+    void api.cancelGroupTestSession().catch(() => {})
+  }
+
+  // Toast the session outcome once when it flips active → done, then reload.
+  useEffect(() => {
+    if (groupTest?.active) {
+      sessionWasActive.current = true
+      return
+    }
+    if (!sessionWasActive.current) return
+    sessionWasActive.current = false
+    if (groupTest?.error === '已取消') {
+      toastError('测速已取消')
+    } else if (groupTest?.error) {
+      toastError(groupTest.error)
+    } else if (groupTest) {
+      toastSuccess(`全部 ${groupTest.total} 个策略组测速完成`)
+    }
+    load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groupTest?.active])
   function testNode(name: string, provider?: string) {
     const key = `test:${name}`
     setSwitchingKey(key)
@@ -215,6 +280,9 @@ export default function ProxiesPage() {
     const proxy = proxies?.[name] || { name, type: '未知' }
     const latest = proxy.history?.at(-1)
     const delay = latest?.delay || 0
+    // Inline staleness cue (critique F37): quiet until the sample is old,
+    // then a small "旧" marker appears so touch users see freshness too.
+    const stale = Boolean(latest && Date.now() - new Date(latest.time).getTime() > 3600_000)
     const pinnedNode = pinnedSet.has(name)
     const switchKey = group ? `${group.name}:${name}` : name
     const activeSwitch = switchingKey === switchKey
@@ -223,26 +291,36 @@ export default function ProxiesPage() {
     return <div key={`${group?.name || 'p'}-${name}`} className={`flex min-h-16 min-w-0 items-center gap-1 rounded-control px-2.5 py-1.5 ${selected ? 'bg-accent-soft' : 'bg-inset hover:bg-surface-muted/70'}`}>
       <button type="button" disabled={!group || activeSwitch} role={group ? 'radio' : undefined} aria-checked={group ? selected : undefined}
         title={autoType ? groupTypeHints[group.type] : name}
-        className={`hit-44 min-w-0 flex-1 cursor-pointer touch-manipulation rounded-control text-left focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default ${activeSwitch ? 'opacity-60' : ''} ${selected ? 'font-semibold text-accent' : 'text-text disabled:text-text'}`} onClick={() => group && switchNode(switchKey, group.name, name, group.now)}>
+        className={`hit-44 min-w-0 flex-1 cursor-pointer touch-manipulation rounded-control text-left focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default ${activeSwitch ? 'opacity-60' : ''} ${selected ? 'font-semibold text-accent' : 'text-text disabled:text-text'}`} onClick={() => group && switchNode(switchKey, group.name, name, group.now, autoType)}>
         <span className="flex items-center gap-1.5 text-sm">{selected && <Check size={13} aria-hidden className="shrink-0 text-accent" />}<span className="truncate">{name}</span></span>
         <span className={`block truncate text-xs leading-5 ${selected ? 'text-accent' : 'text-text-muted'}`}>{proxy.type}{proxy.now ? ` · ${proxy.now}` : ''}</span>
       </button>
       <div className="flex shrink-0 items-center gap-1.5">
         <Button variant="ghost" size="icon" className={pinnedNode ? 'text-accent' : 'text-text-muted'} aria-label={pinnedNode ? '取消收藏节点' : '收藏节点'} aria-pressed={pinnedNode} onClick={() => togglePin(name)}><Star size={16} fill={pinnedNode ? 'currentColor' : 'none'} aria-hidden /></Button>
-        <button type="button" title={latest ? `测于 ${formatAge(latest.time)}` : '未测'} aria-label={`${name} 延迟 ${delay ? `${delay} 毫秒` : '超时或未测'}, 点击查看历史`} className={`hit-44 min-w-13 cursor-pointer touch-manipulation rounded-control px-1.5 text-right text-xs font-medium whitespace-nowrap tabular-nums focus-visible:outline-2 focus-visible:outline-accent ${selected ? 'bg-accent-soft text-accent' : 'hover:bg-surface-muted'}`} onClick={() => openHistory(name, signal => api.delays(name, proxy['provider-name'], signal), '加载延迟历史失败')}>
-          {delay ? <span className={selected ? '' : delayTone(delay, proxy.alive)}>{delay} ms</span> : <span className={proxy.alive === false ? 'text-danger' : 'text-text-muted'}>{proxy.alive === false ? '不可用' : '未测'}</span>}
+        <button type="button" title={latest ? `测于 ${formatAge(latest.time)}` : '未测'} aria-label={`${name} 延迟 ${delay ? `${delay} 毫秒` : '超时或未测'}${stale ? '，结果已超过 1 小时' : ''}, 点击查看历史`} className={`hit-44 min-w-13 cursor-pointer touch-manipulation rounded-control px-1.5 py-1 text-right text-xs font-medium whitespace-nowrap tabular-nums focus-visible:outline-2 focus-visible:outline-accent ${selected ? 'bg-accent-soft text-accent' : 'hover:bg-surface-muted'}`} onClick={() => openHistory(name, signal => api.delays(name, proxy['provider-name'], signal), '加载延迟历史失败')}>
+          {delay ? <span className={selected ? '' : delayTone(delay, proxy.alive)}>{delay} ms{stale && <span className="ml-0.5 align-top text-[10px] text-text-muted" aria-hidden>旧</span>}</span> : <span className={proxy.alive === false ? 'text-danger' : 'text-text-muted'}>{proxy.alive === false ? '不可用' : '未测'}</span>}
         </button>
         <NodeActionsMenu name={name} onTest={() => testNode(name, proxy['provider-name'])} />
       </div>
     </div>
   }
   return <div className="min-w-0 space-y-5">
+    {/* Mobile test-progress bar (critique F43): thumb-reachable cancel while a
+        group test session is running; desktop keeps the header button. */}
+    {groupTest?.active && <div role="status" className="fixed inset-x-2 bottom-[calc(4.2rem+env(safe-area-inset-bottom))] z-30 flex items-center justify-between gap-3 rounded-container border border-border-soft bg-surface px-4 py-2.5 shadow-elev-2 md:hidden">
+      <span className="min-w-0 truncate text-sm text-text-muted" aria-live="polite">
+        测速中 {(groupTest.done?.length ?? 0) + (groupTest.failed?.length ?? 0)}/{groupTest.total}{groupTest.running ? ` · ${groupTest.running}` : ''}
+      </span>
+      <Button size="sm" variant="danger-outline" onClick={cancelTest}>取消</Button>
+    </div>}
     <PageHeader title="节点代理" description="切换策略组节点、测速与查看延迟历史">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <ModeSwitcher mode={mode} onChange={setMode} />
-        <Button loading={testingGroup === '__all__'} disabled={proxies === null || !groups.length} onClick={testAllGroups}>
-          {testingGroup !== '__all__' && <Gauge size={15} aria-hidden />}全部测速
-        </Button>
+        {groupTest?.active
+          ? <Button variant="danger-outline" onClick={cancelTest}>取消测速 {(groupTest.done?.length ?? 0) + (groupTest.failed?.length ?? 0)}/{groupTest.total}</Button>
+          : <Button disabled={proxies === null || !groups.length} onClick={testAllGroups}>
+            <Gauge size={15} aria-hidden />全部测速
+          </Button>}
         <Button variant="secondary" onClick={() => setCollapsed(visibleOpen ? groups.map(group => group.name) : [])}>
           {visibleOpen ? '折叠全部' : '展开全部'}
         </Button>
@@ -250,7 +328,7 @@ export default function ProxiesPage() {
     </PageHeader>
 
     <Card className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 p-3">
-      <SearchInput name="proxy-search" placeholder="搜索节点或策略组…" aria-label="搜索节点或策略组" value={search} onChange={event => setSearch(event.target.value)} className="w-full sm:w-auto sm:min-w-40 sm:flex-1" />
+      <SearchInput name="proxy-search" inputRef={searchRef} placeholder="搜索节点或策略组…（按 / 聚焦）" aria-label="搜索节点或策略组" aria-keyshortcuts="/" value={search} onChange={event => setSearch(event.target.value)} className="w-full sm:w-auto sm:min-w-40 sm:flex-1" />
       <div className="flex items-center gap-x-4 gap-y-2">
         <Switch label="仅看收藏" checked={onlyPinned} onChange={setOnlyPinned} />
         {prefs?.hideInfoNodes && hiddenCount > 0 && <Badge>已隐藏信息节点 {hiddenCount} 个</Badge>}
@@ -295,7 +373,7 @@ export default function ProxiesPage() {
           <div className="flex min-w-0 flex-wrap items-center gap-x-2"><h2 className="min-w-0"><button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setCollapsed(current => open ? [...current, group.name] : current.filter(name => name !== group.name))} className="hit-44 flex max-w-full cursor-pointer items-center gap-2 rounded-control text-left focus-visible:outline-2 focus-visible:outline-accent"><span className="shrink-0 text-text-muted">{open ? <ChevronDown size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}</span><span className="truncate font-semibold" title={group.name}>{group.name}</span></button></h2>
             <Badge className="shrink-0" title={groupTypeHints[group.type]}>{groupTypeLabels[group.type] ?? group.type}</Badge>
             <span className="text-xs whitespace-nowrap text-text-muted">{search || onlyPinned ? `${names.length}/${(group.all || []).length}` : `${names.length} 个节点`}</span></div>
-          <div className="flex min-w-0 items-center gap-1 sm:justify-end"><span className="mr-auto min-w-0 truncate text-xs text-text-muted sm:mr-2" title={group.now || '—'}>当前：{group.now || '—'}</span><Button variant="ghost" size="sm" loading={testingGroup === group.name || testingGroup === '__all__'} onClick={() => testGroup(group.name)}>测速</Button>{group.fixed && <Button variant="ghost" size="sm" loading={switchingKey === `unfix:${group.name}`} onClick={() => action(`unfix:${group.name}`, () => api.unfixProxy(group.name), `已取消固定 ${group.name}`)}>取消固定</Button>}<NodeActionsMenu name={group.name} onTest={() => testGroup(group.name)} onHide={() => save({ hiddenGroups: [...hiddenGroups, group.name] })} /></div>
+          <div className="flex min-w-0 items-center gap-1 sm:justify-end"><span className="mr-auto min-w-0 truncate text-xs text-text-muted sm:mr-2" title={group.now || '—'}>当前：{group.now || '—'}</span><Button variant="ghost" size="sm" disabled={groupTest?.active} loading={groupTest?.active && groupTest.running === group.name} onClick={() => testGroup(group.name)}>测速</Button>{group.fixed && <Button variant="ghost" size="sm" loading={switchingKey === `unfix:${group.name}`} onClick={() => action(`unfix:${group.name}`, () => api.unfixProxy(group.name), `已取消固定 ${group.name}`)}>取消固定</Button>}<NodeActionsMenu name={group.name} onTest={() => testGroup(group.name)} onHide={() => save({ hiddenGroups: [...hiddenGroups, group.name] })} /></div>
         </div>
         <div id={panelId} hidden={!open}>{open && <div className="border-t border-border-soft p-2 sm:p-3">{names.length ? <div role="radiogroup" aria-label={`${group.name} 节点选择`} className={nodeGrid}>{names.map(name => renderNode(name, group))}</div> : <EmptyState action={search || onlyPinned ? <Button size="sm" onClick={() => { setSearch(''); setOnlyPinned(false) }}>清除筛选</Button> : undefined}><SearchX size={20} aria-hidden className="mb-1" />没有匹配的节点</EmptyState>}</div>}</div>
       </Card>
