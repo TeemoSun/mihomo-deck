@@ -34,6 +34,8 @@ type Server struct {
 	wsMu             sync.Mutex
 	ws               map[*websocket.Conn]liveSocket
 	wsClosing        bool
+	groupTestMu      sync.Mutex
+	groupTest        *grouptestSession
 }
 
 func NewRouter(db *sql.DB, cfg config.Config, client *mihomo.Client, c *collector.Collector) *Server {

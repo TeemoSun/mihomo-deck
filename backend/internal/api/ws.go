@@ -96,6 +96,11 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 	if writeLiveEvent(conn, collector.Event{Type: "init", Data: snapshot}) != nil {
 		return
 	}
+	if mode := s.collector.RunMode(); mode != "" {
+		if writeLiveEvent(conn, collector.Event{Type: "mode", Data: map[string]string{"mode": mode}}) != nil {
+			return
+		}
+	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

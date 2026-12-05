@@ -99,6 +99,7 @@ type Collector struct {
 	initial     chan struct{}
 	logConn     *websocket.Conn
 	once        sync.Once
+	runMode     string
 }
 
 func New(db *sql.DB, client *mihomo.Client, prefs database.Preferences) *Collector {
@@ -198,6 +199,35 @@ func (c *Collector) broadcast(t string, data any) {
 		default:
 		}
 	}
+}
+
+// Broadcast publishes an application event (e.g. group-test progress from the
+// API layer) to every live WebSocket subscriber.
+func (c *Collector) Broadcast(t string, data any) {
+	c.broadcast(t, data)
+}
+
+// SetRunMode caches the current Mihomo run mode and pushes it to live
+// subscribers so every connected client sees mode changes immediately
+// (critique F22: single source of truth for the run mode).
+func (c *Collector) SetRunMode(mode string) {
+	if mode == "" {
+		return
+	}
+	c.mu.Lock()
+	changed := c.runMode != mode
+	c.runMode = mode
+	c.mu.Unlock()
+	if changed {
+		c.broadcast("mode", map[string]string{"mode": mode})
+	}
+}
+
+// RunMode returns the cached run mode ("" until learned or set).
+func (c *Collector) RunMode() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.runMode
 }
 func (c *Collector) Start(ctx context.Context) {
 	ctx, c.cancel = context.WithCancel(ctx)

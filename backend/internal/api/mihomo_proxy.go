@@ -27,6 +27,8 @@ func (s *Server) proxyRouter() http.Handler {
 	r.Put("/configs/reload", s.proxy)
 	r.Post("/configs/geo", s.proxy)
 	r.Post("/restart", s.proxy)
+	r.Post("/group-delay/session", s.startGroupTestSession)
+	r.Delete("/group-delay/session", s.cancelGroupTestSession)
 	r.Get("/proxies", s.proxy)
 	r.Put("/proxies/{name}", s.proxy)
 	r.Delete("/proxies/{name}", s.proxy)
@@ -64,6 +66,14 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 	case "/api/mihomo/configs":
 		if r.Method == http.MethodGet {
 			data, err = c.Configs(ctx)
+			if err == nil {
+				var cfg struct {
+					Mode string `json:"mode"`
+				}
+				if json.Unmarshal(data, &cfg) == nil && cfg.Mode != "" {
+					s.collector.SetRunMode(strings.ToLower(cfg.Mode))
+				}
+			}
 		} else {
 			s.patchConfigs(w, r)
 			return
@@ -310,6 +320,9 @@ func (s *Server) patchConfigs(w http.ResponseWriter, r *http.Request) {
 			s.writeProxyError(w, err)
 			return
 		}
+		if mode, ok := parsed.All["mode"].(string); ok && mode != "" {
+			s.collector.SetRunMode(strings.ToLower(mode))
+		}
 		write(w, patchConfigResult{
 			Persisted:          false,
 			HotPatchedKeys:     nonNilStrings(parsed.HotPatchKeys),
@@ -337,6 +350,9 @@ func (s *Server) patchConfigs(w http.ResponseWriter, r *http.Request) {
 			s.writeProxyError(w, err)
 			return
 		}
+	}
+	if mode, ok := parsed.All["mode"].(string); ok && mode != "" {
+		s.collector.SetRunMode(strings.ToLower(mode))
 	}
 	write(w, patchConfigResult{
 		Persisted:          true,
