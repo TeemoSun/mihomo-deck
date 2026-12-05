@@ -114,6 +114,25 @@ npm run dev      # 开发模式 (:5173)，自动代理 /api 到 127.0.0.1:8080
 npm run build    # TypeScript 类型检查 + 生产构建
 ```
 
+### 本地演示环境（无需真实 Mihomo 内核）
+
+`backend/cmd/` 下的三个开发工具让你在没有 Mihomo 内核和真实订阅的情况下跑通完整前端：
+
+```bash
+cd backend
+go build -o /tmp/fakeupstream ./cmd/fakeupstream   # 假 Mihomo 外部控制器（REST + WebSocket 流，含测速延迟模拟）
+go build -o /tmp/seeddemo ./cmd/seeddemo           # 灌入 30 天仿真遥测数据
+go build -o /tmp/deckshell ./cmd/deckshell         # 用假上游启动真实的 deck 后端
+
+/tmp/seeddemo -db ../.tmp/demo.db
+/tmp/fakeupstream &      # 监听 127.0.0.1:19090
+/tmp/deckshell &         # 监听 127.0.0.1:8080，登录 admin / demo-password-123
+
+cd ../frontend && npm run dev   # :5173，即可浏览全部页面
+```
+
+仅供本地开发与演示，不属于生产构建（Dockerfile 只构建 `cmd/server`）。
+
 ### 本地构建 Docker 镜像
 
 ```bash
