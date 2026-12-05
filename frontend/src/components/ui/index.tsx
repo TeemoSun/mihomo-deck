@@ -1,5 +1,5 @@
 import { createContext, use, useId, useLayoutEffect, useRef } from 'react'
-import type { ComponentPropsWithRef, ReactNode, RefObject } from 'react'
+import type { ComponentPropsWithRef, ReactNode, Ref, RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { LoaderCircle, Search, X } from 'lucide-react'
 import { cn } from '../../lib/cn'
@@ -110,10 +110,10 @@ export function Input({ className, ...props }: ComponentPropsWithRef<'input'>) {
   return <input {...props} {...field} className={cn(control, className)} />
 }
 
-export function SearchInput({ className, ...props }: ComponentPropsWithRef<'input'>) {
+export function SearchInput({ className, inputRef, ...props }: ComponentPropsWithRef<'input'> & { inputRef?: Ref<HTMLInputElement> }) {
   return <div className={cn('relative min-w-0', className)}>
     <Search size={15} aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-muted" />
-    <Input type="search" autoComplete="off" spellCheck={false} {...props} className="w-full pl-9" />
+    <Input type="search" autoComplete="off" spellCheck={false} ref={inputRef} {...props} className="w-full pl-9" />
   </div>
 }
 

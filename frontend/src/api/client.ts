@@ -147,6 +147,9 @@ export const api = {
       `/api/mihomo/proxies/${enc(name)}/delay${provider ? '?' + query({ provider }) : ''}`, { method: 'POST' },
     ),
   testGroup: (name: string) => request<Record<string, number>>(`/api/mihomo/group/${enc(name)}/delay`, { method: 'POST' }),
+  startGroupTestSession: (groups: string[], signal?: AbortSignal) =>
+    request<{ started: boolean; total: number }>('/api/mihomo/group-delay/session', { method: 'POST', body: body({ groups }), signal }),
+  cancelGroupTestSession: () => request<void>('/api/mihomo/group-delay/session', { method: 'DELETE' }),
   proxyProviders: (signal?: AbortSignal) => request<{ providers: Record<string, ProxyProvider> }>('/api/mihomo/providers/proxies', { signal }),
   updateProvider: (name: string) => request<void>(`/api/mihomo/providers/proxies/${enc(name)}`, { method: 'PUT' }),
   healthProvider: (name: string) =>

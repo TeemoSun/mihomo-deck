@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { ArrowDown, ArrowUp, Link2, LogOut, Moon, MoreHorizontal, Sun } from 'lucide-react'
-import { api } from '../../api/client'
 import { cn } from '../../lib/cn'
 import { formatSpeed } from '../../lib/format'
 import { homePath, navigation } from '../../lib/nav'
@@ -83,22 +82,9 @@ function HeaderLiveMetrics() {
 }
 
 function HeaderMode() {
-  const [mode, setMode] = useState('')
-
-  useEffect(() => {
-    const controller = new AbortController()
-    const load = () => void api.configs(controller.signal).then(config => {
-      if (!controller.signal.aborted) setMode(config.mode.toLowerCase())
-    }).catch(() => {})
-    load()
-    const interval = setInterval(load, 30000)
-    window.addEventListener('deck-mode', load)
-    return () => {
-      controller.abort()
-      clearInterval(interval)
-      window.removeEventListener('deck-mode', load)
-    }
-  }, [])
+  // WS-pushed single source of truth (F22): the collector learns the mode from
+  // the first configs read and pushes changes to every connected client.
+  const mode = useLiveStore(state => state.runMode)
 
   return <Badge>{modeLabels[mode] ?? '模式未知'}</Badge>
 }

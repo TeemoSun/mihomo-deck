@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { api, ApiError } from '../api/client'
 import { useAuthStore } from './useAuthStore'
-import type { ActiveConnection, CollectorStatus, LiveEvent, LogEntry, TrafficSample } from '../types/api'
+import type { ActiveConnection, CollectorStatus, GroupTestProgress, LiveEvent, LogEntry, TrafficSample } from '../types/api'
 
 export type LiveLogEntry = LogEntry & { clientKey: string }
 
@@ -15,6 +15,10 @@ interface State {
   connections: ActiveConnection[]
   logs: LiveLogEntry[]
   logsPaused: boolean
+  /** Single source of truth for the Mihomo run mode (WS-pushed). */
+  runMode: string
+  /** In-progress group delay-test session (null when idle). */
+  groupTest: GroupTestProgress | null
   connect: () => void
   disconnect: () => void
   setLogsPaused: (paused: boolean) => void
@@ -30,6 +34,8 @@ const initialLiveData = {
   connections: [],
   logs: [],
   logsPaused: false,
+  runMode: '',
+  groupTest: null,
 }
 
 const nowSeconds = (nowMs = Date.now()) => Math.floor(nowMs / 1000)
@@ -157,6 +163,12 @@ export const useLiveStore = create<State>((set, get) => {
             break
           case 'status':
             set({ status: event.data })
+            break
+          case 'mode':
+            set({ runMode: event.data.mode })
+            break
+          case 'grouptest':
+            set({ groupTest: event.data })
             break
           case 'log': {
             const { logs, logsPaused } = get()
