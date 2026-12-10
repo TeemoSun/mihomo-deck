@@ -51,4 +51,4 @@ docker build -t mihomo-deck:local .
 6. **CSP & Security Headers**: Keep `script-src 'self'` (no inline scripts in `index.html`). Cookies default to `Secure=false` for LAN HTTP compatibility, toggled via `COOKIE_SECURE` / `TRUST_PROXY`.
 7. **Reset-safe traffic tracking**: Always handle `currTotal < lastTotal` (Mihomo restart) cleanly without losing or negative-wrapping `cumulative_up` / `cumulative_down`.
 8. **All UI strings in Simplified Chinese**, high-density Linear/Cloudflare pro console style, responsive desktop sidebar + mobile bottom navigation, and confirmation dialogs for high-risk Mihomo actions.
-9. **Never touch `192.0.2.2` during tests**: All tests must use local mocks or isolated local containers.
+9. **Keep tests isolated from production**: All tests must use local mocks or isolated local containers.

@@ -60,7 +60,7 @@ docker compose up -d
 
 启动后访问 `http://<HOST-IP>:18080`（默认端口 `18080`，可通过 `DECK_PORT` 调整）。
 
-同一 Compose 项目内，Mihomo 从 `./data/config.yaml` 读取配置。用 `external-controller: 0.0.0.0:9090` 监听容器网络，Deck 默认连接 `http://mihomo:9090`，并通过 `./data:/mihomo-config` 与 `MIHOMO_CONFIG_PATH=/mihomo-config/config.yaml` 将内核设置改动保留注释写入 `config.yaml`（需确保宿主机 `./data/config.yaml` 允许容器 UID `1000` 读写；修改不支持热更新的参数后，页面会自动提示一键重载配置）。连接 Compose 网络外的控制器时，在 `.env` 中将 `MIHOMO_URL` 改为 Deck 容器能访问的地址（例如 `http://192.0.2.2:9090`）并将 `MIHOMO_CONFIG_PATH` 留空以切换为纯 API 控制模式。
+同一 Compose 项目内，Mihomo 从 `./data/config.yaml` 读取配置。用 `external-controller: 0.0.0.0:9090` 监听容器网络，Deck 默认连接 `http://mihomo:9090`，并通过 `./data:/mihomo-config` 与 `MIHOMO_CONFIG_PATH=/mihomo-config/config.yaml` 将内核设置改动保留注释写入 `config.yaml`（需确保宿主机 `./data/config.yaml` 允许容器 UID `1000` 读写；修改不支持热更新的参数后，页面会自动提示一键重载配置）。连接 Compose 网络外的控制器时，在 `.env` 中将 `MIHOMO_URL` 改为 Deck 容器能访问的地址（例如 `http://mihomo-controller.example:9090`）并将 `MIHOMO_CONFIG_PATH` 留空以切换为纯 API 控制模式。
 
 > **安全说明**
 > - Compose 默认只在项目网络内提供 `9090` 控制端口。启用示例中注释的 `9090:9090` 会允许客户端直连 Mihomo，绕过 Deck 登录。
